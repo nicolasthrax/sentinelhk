@@ -90,7 +90,7 @@ async function refreshHolds() {
   const pending = holds.filter((h) => h.status === "pending");
   const box = $("#holds");
   const shown = [...box.querySelectorAll(".hold")].map((n) => +n.dataset.id).join();
-  if (shown !== pending.map((h) => h.id).join()) {
+  if (firstLoad || shown !== pending.map((h) => h.id).join()) {   // first load: also draw the empty state
     const typing = document.activeElement && box.contains(document.activeElement);
     if (!typing) {
       box.replaceChildren(...pending.map(renderHold));

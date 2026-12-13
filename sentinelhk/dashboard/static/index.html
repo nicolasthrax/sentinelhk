@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SentinelHK officer console</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300..600&family=Noto+Sans+TC:wght@300..700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
@@ -36,7 +36,7 @@
     <div class="audit-head">
       <p>Every decision the gateway and officers made, newest first. Each row's hash includes the previous row's hash, so any edit or deletion breaks the chain from that row on.</p>
       <div class="actions">
-        <button id="verifyBtn" class="btn quiet">Verify chain</button>
+        <button id="verifyBtn" class="btn primary">Verify chain</button>
         <a class="btn quiet" href="/api/audit/export.csv">Export CSV</a>
         <a class="btn quiet" href="/api/audit/export.json">Export JSON</a>
       </div>
@@ -69,6 +69,7 @@
       <div class="side untrusted">
         <h3>Outside content the agent read</h3>
         <div class="outside"></div>
+        <p class="key">Marked: the payee, account, amount and recipient the agent wants to use, wherever they appear.</p>
       </div>
     </div>
     <p class="judge" hidden></p>
