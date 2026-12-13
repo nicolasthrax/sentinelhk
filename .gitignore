@@ -1,0 +1,18 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Runtime data: demo database, audit anchor, bank log
+data/*.db
+data/*.db-*
+data/*.head.json
+data/*.tmp
+data/bank.log
+
+# Secrets
+.env
+.env.*
+
+.DS_Store

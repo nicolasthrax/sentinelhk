@@ -1,0 +1,9 @@
+# Python 3.11+
+mcp==2.3.0
+fastapi==0.168.0
+uvicorn==0.56.0
+pydantic==2.14.4
+anyio==4.16.0
+httpx==0.29.0       # OpenAI-compatible model APIs (SCNet)
+anthropic==2.20.0   # optional: Claude fallback
+pytest==9.2.0

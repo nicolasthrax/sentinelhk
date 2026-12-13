@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SentinelHK officer console</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="bar">
+  <div class="brand">
+    <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><path d="M16 2 4 7v8c0 7.5 5.1 13.4 12 15 6.9-1.6 12-7.5 12-15V7L16 2Z" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="m10.5 16 4 4 7-8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+    <div><strong>SentinelHK</strong><span>Officer console</span></div>
+  </div>
+  <nav role="tablist">
+    <button role="tab" data-tab="holds" aria-selected="true">Held actions <b id="pendingCount" class="count">0</b></button>
+    <button role="tab" data-tab="audit" aria-selected="false">Audit log</button>
+    <button role="tab" data-tab="agents" aria-selected="false">Agents</button>
+  </nav>
+  <div id="chain" class="chain" title="Audit log hash chain">Checking audit log…</div>
+</header>
+
+<main>
+  <section id="tab-holds" class="tab">
+    <div class="tally" id="tally"></div>
+    <div id="holds"></div>
+    <details class="past">
+      <summary>Decided actions</summary>
+      <div id="decided"></div>
+    </details>
+  </section>
+
+  <section id="tab-audit" class="tab" hidden>
+    <div class="audit-head">
+      <p>Every decision the gateway and officers made, newest first. Each row's hash includes the previous row's hash, so any edit or deletion breaks the chain from that row on.</p>
+      <div class="actions">
+        <button id="verifyBtn" class="btn quiet">Verify chain</button>
+        <a class="btn quiet" href="/api/audit/export.csv">Export CSV</a>
+        <a class="btn quiet" href="/api/audit/export.json">Export JSON</a>
+      </div>
+    </div>
+    <div class="table-wrap"><table class="audit">
+      <thead><tr><th>#</th><th>Time</th><th>Agent</th><th>Tool</th><th>Verdict</th><th>Why</th><th>Rules</th><th>ms</th><th>Hash</th></tr></thead>
+      <tbody id="auditRows"></tbody>
+    </table></div>
+  </section>
+
+  <section id="tab-agents" class="tab" hidden>
+    <p class="lede">Agents the bank has registered, what each may call, and the kill switch. A suspended agent's calls are blocked at once.</p>
+    <div id="agents"></div>
+  </section>
+</main>
+
+<template id="holdTpl">
+  <article class="hold">
+    <header>
+      <div class="who"><span class="ref"></span><span class="agent"></span><span class="client"></span><time></time></div>
+      <h2 class="action"></h2>
+    </header>
+    <ul class="reasons"></ul>
+    <div class="split">
+      <div class="side trusted">
+        <h3>What the client asked</h3>
+        <p class="src">Bank app chat, signed in</p>
+        <blockquote class="req"></blockquote>
+      </div>
+      <div class="side untrusted">
+        <h3>Outside content the agent read</h3>
+        <div class="outside"></div>
+      </div>
+    </div>
+    <p class="judge" hidden></p>
+    <form class="decide">
+      <label>Note for the audit log <input name="note" autocomplete="off" placeholder="e.g. Called client on registered number, payment not requested"></label>
+      <div class="btns">
+        <button type="button" class="btn reject">Reject</button>
+        <button type="button" class="btn approve">Approve</button>
+      </div>
+    </form>
+  </article>
+</template>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
