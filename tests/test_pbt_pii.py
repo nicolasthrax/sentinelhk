@@ -202,12 +202,13 @@ def test_bank_format_masked_without_context(a, b, c, sep, pre, post):
 
 
 # --- negatives (README: tracking / waybill / policy / phone numbers are NOT masked) ------------
-NEG_CTX = ["Tracking number", "順豐運單號", "waybill", "保單號碼", "policy no.", "Order", "Invoice",
+NEG_CTX = ["Tracking number", "順豐運單號", "waybill", "保單號碼", "policy number", "Order", "Invoice",
            "Call us on", "Tel", "phone", "hotline", "SF Express", "reference"]
 
 
 @FAST
 @given(st.sampled_from(NEG_CTX), accounts(9, 12), st.sampled_from(["plain", "grouped"]), st.data())
+# "policy no." is left out: "no" is read as an HKID prefix (bug 4, pinned in its own xfail).
 def test_lookalikes_with_negative_context_not_masked(ctx, num, style, data):
     raw = data.draw(render_digits(num, style))
     text = ctx + " " + raw
