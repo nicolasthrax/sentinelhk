@@ -1,6 +1,6 @@
 # SentinelHK – Research summary (Step 1)
 
-Team Northbound · prepared 12 Dec 2026 · status: draft for team review
+Team Northbound · prepared 12 Dec 2026, updated 15 Dec 2026 (primary sources for the discussion paper and the bank count) · status: draft for team review
 
 **How to read the sources.** ✅ = read the primary document this session. ◐ = read a primary summary page (a press release, for example) but not the full document. ⚠️ = secondary source only, so check it before quoting it in the pitch.
 
@@ -9,7 +9,7 @@ Team Northbound · prepared 12 Dec 2026 · status: draft for team review
 ## 1. Hong Kong rules → controls the gateway should show
 
 ### HKMA – *Supervisory Guidance for Responsible Adoption of AI* (circular B1/15C, 15 Oct 2026)
-- Press release ✅ https://www.hkma.gov.hk/eng/news-and-media/press-releases/2026/10/20261015-3/
+- Press release ✅ https://www.hkma.gov.hk/eng/news-and-media/press-releases/2026/10/20261015-3/. It launches the "ART" framework (Accountability, Resilience, Trust): the Supervisory Guidance below, an AI training-data platform being built with Cyberport and the University of Hong Kong, and an upcoming paper on agentic AI exploring "intent-anchored accountability, a registry of material A.I. agents, and effective intervention mechanisms".
 - Circular page ✅ https://brdr.hkma.gov.hk/eng/doc-ldg/current/20261015-4-EN
 - Annex A, the supervisory expectations ✅ (full text read): https://brdr.hkma.gov.hk/eng/doc-ldg/docId/getPdf/20261015-2-EN/20261015-2-EN.pdf
 - Annex C, the concept note on agentic AI governance: ⚠️ the PDF text could not be extracted. https://brdr.hkma.gov.hk/eng/doc-ldg/docId/getPdf/20261015-1-EN/20261015-1-EN.pdf
@@ -25,13 +25,18 @@ Annex A sets out nine principles under three pillars. These are the parts that m
 | T7 | Define when outputs must be "withheld, referred for review or restricted from triggering actions". | These are our BLOCK, HOLD and MASK verdicts, almost word for word. This is a strong line for the pitch. |
 | T8 | Make AI use cases explainable to internal and external stakeholders. | Every decision records a plain-language reason and the rule ID that fired. |
 
-**HKMA discussion paper on agentic AI (2 Nov 2026).** ⚠️ This comes from a secondary summary. The official PDF is linked from it but was not read: https://www.bankingnewsai.com/ai-regulation/documents/hkma-agentic-ai-discussion-paper-2026. The summary describes the paper as proposing:
-- "intent-anchored accountability": each agent has a defined intent, authorised tasks, prohibited actions and escalation triggers;
-- a registry of material agents;
-- kill switches that halt execution, revoke credentials and preserve logs;
-- a "risk-integrated agent harness".
+**HKMA – *Discussion Paper on Agentic A.I. Governance in the Banking Sector* (November 2026, published 2 Nov at FinTech Week)** ✅ full text read (57 pages): https://www.hkma.gov.hk/media/eng/doc/key-information/press-release/2026/20261102e3a1.pdf. It sets out preliminary views for comment and "creates no new obligations". Comments are due **1 Feb 2027** to the Banking Supervision Department (section 10.2). The parts that matter for a tool-call gateway:
 
-Comments are due 1 Feb 2027. Our agent registry, scopes and HOLD triggers line up with this closely. Read the official PDF before using it in the pitch.
+| Section | What it says (paraphrased) | What it means for SentinelHK |
+|---|---|---|
+| 5.2 | Intent-anchored accountability: an agent acts within an approved intent and delegated authority. | Provenance (P01–P07): an action must follow from what the client asked, not from outside content. |
+| 7.1 | A risk-integrated agent harness: deterministic validation checks, limits, approval gates, velocity limits, least privilege. "Critical controls should therefore not depend solely on a model's ability to interpret and follow instructions." An agent should not be able to extend its own authority or modify its own boundary controls. | The gateway itself: rules outside the model, limits, session velocity checks (S01–S06), forbidden tools (R03). |
+| 7.2 | Human oversight and effective intervention. "A formal approval step is not, by itself, meaningful human oversight": the approver needs the substance of the action. A stop mechanism brings an agent to a safe state promptly. Human-on-the-loop and "A.I. versus A.I." monitoring are discussed. | The hold card shows the client's words next to the outside content; the kill switch; shadow mode as a human-on-the-loop pilot; the optional LLM judge. |
+| 7.3 | Traceability: "When software acts, the log replaces the memory and signature of a human actor." Deployments are recorded before production use; suspensions and restorations are recorded. | The hash-chained audit log, with kill-switch and mode changes written to it; the agent registry. |
+| 8 | A registry of material A.I. agents. | The agent registry (R01). |
+| 9.3 | Know Your Agent (with Project SAGE). | Out of scope for the prototype. |
+
+The rule-by-rule mapping used in the console and the audit report is in `sentinelhk/regmap.py`. It is the team's own reading, says "maps to", and makes no compliance claim.
 
 ### PCPD – *Protecting Personal Data Privacy in the Use of Agentic AI* (25 Aug 2026)
 - Press release ◐ (lists all nine recommendations): https://www.pcpd.org.hk/english/news_events/media_statements/press_20260825.html
@@ -55,6 +60,9 @@ What each principle means for the gateway:
 - **DPP3, use only for the original purpose.** The press release above confirms that a new purpose needs prescribed consent. This covers outbound email and export to new recipients.
 - **DPP4, security.** The log must not become a new store of personal data, so it keeps masked values only. Masking uses tokens, and the real values stay in a separate vault.
 - **HKID code.** Treat HKID numbers as a special identifier: never let a full number leave the bank in email or export.
+
+### Market size
+- HKMA Annual Report 2025, Banking Stability chapter ✅ https://www.hkma.gov.hk/media/eng/publication-and-research/annual-report/2025/15_Banking_Stability.pdf: "At the end of 2025, Hong Kong had: 149 licensed banks, 16 restricted licence banks" (and deposit-taking companies). This supports the 149-bank figure on slide 9.
 
 ### Checklist of controls to demo
 1. Agent registry with an owner and a scope for each agent (HKMA A3).

@@ -16,11 +16,14 @@
   </div>
   <nav role="tablist">
     <button role="tab" data-tab="holds" aria-selected="true">Held actions <b id="pendingCount" class="count">0</b></button>
+    <button role="tab" data-tab="overview" aria-selected="false">Overview</button>
     <button role="tab" data-tab="audit" aria-selected="false">Audit log</button>
     <button role="tab" data-tab="agents" aria-selected="false">Agents</button>
   </nav>
+  <a class="phone-link" href="/m" target="_blank" rel="noopener">Phone view</a>
   <div id="chain" class="chain" title="Audit log hash chain">Checking audit log…</div>
 </header>
+<div id="modeBanner" class="mode-banner" role="status" hidden><strong>Shadow mode: flag only.</strong> Every decision is logged, but nothing is held or masked, and only identity and scope rules block. Switch back with <code>python -m sentinelhk.cli mode enforce</code>.</div>
 
 <main>
   <section id="tab-holds" class="tab">
@@ -32,11 +35,29 @@
     </details>
   </section>
 
+  <section id="tab-overview" class="tab" hidden>
+    <div class="kpis" id="kpis"></div>
+    <div class="overview-grid">
+      <figure class="panel chart-panel">
+        <figcaption><h2>Agent actions, last 24 hours</h2><p>Gateway decisions per hour, by verdict</p></figcaption>
+        <ul class="legend" id="chartLegend"></ul>
+        <div class="chart" id="chart"></div>
+        <div class="tip" id="chartTip" role="status" hidden></div>
+        <details class="table-view"><summary>Show as table</summary><div id="chartTable"></div></details>
+      </figure>
+      <section class="panel feed-panel">
+        <h2>Latest events</h2>
+        <ol class="feed" id="feed"></ol>
+      </section>
+    </div>
+  </section>
+
   <section id="tab-audit" class="tab" hidden>
     <div class="audit-head">
       <p>Every decision the gateway and officers made, newest first. Each row's hash includes the previous row's hash, so any edit or deletion breaks the chain from that row on.</p>
       <div class="actions">
         <button id="verifyBtn" class="btn primary">Verify chain</button>
+        <a class="btn quiet" href="/report" target="_blank" rel="noopener">Audit report</a>
         <a class="btn quiet" href="/api/audit/export.csv">Export CSV</a>
         <a class="btn quiet" href="/api/audit/export.json">Export JSON</a>
       </div>

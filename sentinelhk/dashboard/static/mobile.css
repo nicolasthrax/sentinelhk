@@ -1,0 +1,48 @@
+/* Phone approval view: one held action at a time, big buttons, the countdown the agent is waiting on.
+   Reuses the console's tokens and verdict colours from style.css. */
+body.phone { background: var(--canvas); min-height: 100dvh; display: flex; flex-direction: column; }
+.m-bar { display: flex; align-items: center; justify-content: space-between; padding: .7rem 1rem;
+         padding-top: max(.7rem, env(safe-area-inset-top)); background: var(--sheet); border-bottom: 1px solid var(--rule); }
+.queue { font-size: .84rem; color: var(--muted); }
+.queue b { color: var(--hold); font-weight: 600; }
+.mode-banner { padding: .55rem 1rem; }
+.m-main { flex: 1; padding: 1rem; max-width: 480px; width: 100%; margin: 0 auto; }
+
+.m-card { background: var(--sheet); border: 1px solid var(--rule); border-radius: 10px; box-shadow: inset 0 3px 0 var(--hold);
+          padding: 1.1rem 1.1rem 1.2rem; }
+.m-card.arrive { animation: m-arrive 1s ease-out; }
+@keyframes m-arrive { from { transform: translateY(6px); opacity: .4; } to { transform: none; opacity: 1; } }
+.m-who { margin: 0; font-size: .82rem; color: var(--muted); }
+.m-ref { color: var(--hold); font-weight: 600; }
+.m-client::before { content: " · "; }
+.m-client:empty::before { content: ""; }
+.m-action { font-weight: 300; font-size: 1.45rem; line-height: 1.3; letter-spacing: -.02em; margin: .45rem 0 .6rem; text-wrap: balance; }
+.m-action code { font-family: inherit; font-weight: 400; color: var(--indigo); }
+.m-clock { margin: 0 0 1rem; font-size: .86rem; color: var(--hold); font-weight: 500; }
+.m-clock.late { color: var(--muted); font-weight: 400; }
+.m-why h2 { margin: 0 0 .45rem; font-size: .8rem; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--faint); }
+.m-why .reasons { padding: 0; margin: 0 0 1rem; }
+.m-why .reasons li { grid-template-columns: 2.9rem 1fr; font-size: .92rem; }
+.m-ctx { border-top: 1px solid var(--rule); padding-top: .8rem; font-size: .9rem; }
+.m-ctx p { margin: 0 0 .5rem; }
+.m-from { color: var(--block); }
+.m-from:empty { display: none; }
+.m-masked { color: var(--faint); font-size: .8rem; }
+.m-note { display: flex; flex-direction: column; gap: .3rem; font-size: .8rem; color: var(--muted); margin: .9rem 0 1rem; }
+.m-note input, .m-foot input { font-size: 1rem; padding: .6rem .75rem; border: 1px solid var(--rule-strong); border-radius: 6px;
+                                background: var(--canvas); color: var(--ink); }
+/* the decision stays on screen however long the reasons are */
+.m-btns { display: grid; grid-template-columns: 1fr 1fr; gap: .7rem; position: sticky; bottom: 0; z-index: 1;
+          margin: 0 -1.1rem -1.2rem; padding: .75rem 1.1rem max(.75rem, env(safe-area-inset-bottom));
+          background: var(--sheet); border-top: 1px solid var(--rule); border-radius: 0 0 10px 10px; }
+.m-btns .btn { font-size: 1.05rem; padding: .95rem 0; border-radius: 8px; min-height: 52px; }
+
+.m-done { text-align: center; padding: 3rem 1rem; color: var(--muted); }
+.m-done strong { display: block; color: var(--ink); font-weight: 400; font-size: 1.3rem; letter-spacing: -.01em; margin-bottom: .3rem; }
+.m-done .verdict { font-size: .9rem; }
+.m-foot { display: flex; justify-content: space-between; align-items: flex-end; gap: 1rem; padding: .8rem 1rem;
+          padding-bottom: max(.8rem, env(safe-area-inset-bottom)); border-top: 1px solid var(--rule); background: var(--sheet); font-size: .8rem; color: var(--muted); }
+.m-foot label { display: flex; flex-direction: column; gap: .25rem; flex: 1; }
+.m-foot input { font-size: .9rem; padding: .4rem .6rem; }
+.m-foot a { color: var(--indigo); text-decoration: none; white-space: nowrap; padding-bottom: .4rem; }
+@media (prefers-reduced-motion: reduce) { .m-card.arrive { animation: none; } }

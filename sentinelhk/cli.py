@@ -4,6 +4,8 @@
   python -m sentinelhk.cli verify                    check the audit hash chain
   python -m sentinelhk.cli export --format csv|json  write the audit log to stdout
   python -m sentinelhk.cli tamper-demo               change one audit row (as an attacker would) and verify again
+  python -m sentinelhk.cli report > report.html      printable audit report (chain check, holds, rules and guidance)
+  python -m sentinelhk.cli mode [shadow|enforce]     show or switch the gateway mode (every switch is audited)
   python -m sentinelhk.cli reset                     delete the demo database
 """
 from __future__ import annotations
@@ -24,6 +26,9 @@ def main():
     e = sub.add_parser("export"); e.add_argument("--format", choices=["csv", "json"], default="csv")
     t = sub.add_parser("tamper-demo"); t.add_argument("--row", type=int, help="row to alter (default: the first REJECTED row)")
     sub.add_parser("reset")
+    sub.add_parser("report")
+    m = sub.add_parser("mode"); m.add_argument("mode", nargs="?", choices=list(store.MODES))
+    m.add_argument("--officer", default="cli", help="name recorded in the audit log")
     a = ap.parse_args()
 
     if a.cmd == "dashboard":
@@ -51,6 +56,22 @@ def main():
         v = store.verify()
         print(f"After:  {json.dumps(v)}")
         print("The chain is broken at that row, so the edit is detected." if not v["ok"] else "Not detected (unexpected).")
+    elif a.cmd == "report":
+        from .report import build_html
+        html = build_html()
+        out = getattr(sys.stdout, "buffer", None)
+        if out is None:
+            sys.stdout.write(html)
+        else:                                  # the page says charset=utf-8, so write UTF-8 whatever the console's locale
+            sys.stdout.flush()
+            out.write(html.encode("utf-8"))
+            out.flush()
+    elif a.cmd == "mode":
+        if a.mode:
+            changed = store.set_mode(a.mode, a.officer)
+            print(f"Gateway mode: {a.mode}" + ("" if changed else " (unchanged)"))
+        else:
+            print(f"Gateway mode: {store.get_mode()}")
     elif a.cmd == "reset":
         store.reset()
         print(f"Deleted {store.db_path()}")

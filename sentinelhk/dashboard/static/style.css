@@ -20,6 +20,7 @@
   --mask: #533afd;
   --hold: #a85a00;
   --block: #c0123c;
+  --hold-fill: #c98500;     /* chart fill for held: a lighter amber that stays distinct from blocked (validated) */
   --font: "Hanken Grotesk", "Noto Sans TC", "PingFang HK", "Microsoft JhengHei", system-ui, sans-serif;
   color-scheme: light;
 }
@@ -107,6 +108,8 @@ mark { background: var(--indigo-wash); color: var(--indigo-deep); padding: 0 .15
 .key { margin: .9rem 0 0; font-size: .8rem; color: var(--faint); }
 .hidden-chars { display: inline-block; background: var(--block); color: #fff; font-size: .75rem; padding: 0 .4em; border-radius: 3px; }
 .none { color: var(--faint); font-style: italic; font-size: .9rem; }
+.maps { display: block; font-size: .78rem; color: var(--faint); margin-top: .1rem; }
+.rule-ref { text-decoration: underline dotted var(--faint); cursor: help; }
 .judge { font-size: .88rem; color: var(--muted); margin: 1rem 0 0; }
 
 .decide { display: flex; gap: 1rem; align-items: flex-end; flex-wrap: wrap; padding-top: 1.2rem; padding-bottom: 1.4rem; }
@@ -166,6 +169,64 @@ table.audit { width: 100%; border-collapse: collapse; font-size: .86rem; }
 .agent-card .btn.reject { background: transparent; color: var(--block); border-color: color-mix(in srgb, var(--block) 45%, transparent); }
 .agent-card .btn.approve { background: var(--allow); color: #fff; }
 
+/* --- header extras: phone view link, shadow-mode banner --------------------------------- */
+.phone-link { margin-left: auto; font-size: .86rem; color: var(--indigo); text-decoration: none; }
+.phone-link:hover { text-decoration: underline; }
+.phone-link + .chain { margin-left: 0; }
+.mode-banner { padding: .65rem 2rem; background: color-mix(in srgb, var(--hold) 12%, var(--sheet)); color: var(--ink);
+               border-bottom: 1px solid color-mix(in srgb, var(--hold) 35%, transparent); font-size: .9rem; }
+.mode-banner strong { color: var(--hold); font-weight: 600; }
+.mode-banner code { font-size: .82rem; }
+
+/* --- overview ----------------------------------------------------------------------------- */
+.kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; margin-bottom: 1.5rem; }
+.kpi { background: var(--sheet); border: 1px solid var(--rule); border-radius: 8px; padding: 1rem 1.2rem 1.1rem; }
+.kpi p { margin: 0; }
+.kpi-label { font-size: .84rem; color: var(--muted); }
+.kpi-value { font-weight: 300; font-size: 2.3rem; line-height: 1.15; letter-spacing: -.02em; margin: .2rem 0 .1rem !important; }
+.kpi-sub { font-size: .8rem; color: var(--faint); }
+.kpi.hold { box-shadow: inset 0 -3px 0 var(--hold); }
+.kpi.block .kpi-value { color: var(--block); }
+.overview-grid { display: grid; grid-template-columns: 1.65fr 1fr; gap: 1rem; align-items: start; }
+.panel { background: var(--sheet); border: 1px solid var(--rule); border-radius: 8px; padding: 1.15rem 1.3rem 1.2rem; margin: 0; min-width: 0; }
+.panel h2 { margin: 0; font-size: 1rem; font-weight: 500; letter-spacing: -.01em; }
+.panel figcaption p { margin: .1rem 0 0; font-size: .82rem; color: var(--faint); }
+.chart-panel { position: relative; }
+.legend { list-style: none; display: flex; gap: 1.1rem; padding: 0; margin: .85rem 0 .4rem; font-size: .82rem; color: var(--muted); flex-wrap: wrap; }
+.legend li { display: flex; align-items: center; gap: .4rem; }
+.swatch { width: .7rem; height: .7rem; border-radius: 2px; display: inline-block; }
+.chart { position: relative; }
+.chart svg { width: 100%; height: auto; display: block; overflow: visible; }
+.chart .grid { stroke: var(--rule); stroke-width: 1; }
+.chart .baseline { stroke: var(--rule-strong); stroke-width: 1; }
+.chart .axis { fill: var(--faint); font-size: 10px; font-family: var(--font); }
+.chart .hit { fill: transparent; }
+.chart .col { outline: none; cursor: default; }
+.chart .col.on .hit, .chart .col:focus-visible .hit { fill: color-mix(in srgb, var(--indigo) 7%, transparent); }
+.chart-empty { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: var(--faint); font-size: .9rem; }
+.tip { position: absolute; top: 4.6rem; width: 150px; background: var(--ink); color: #fff; border-radius: 6px; padding: .5rem .7rem;
+       font-size: .8rem; pointer-events: none; z-index: 3; }
+.tip p { margin: .1rem 0; display: flex; align-items: center; gap: .4rem; }
+.tip .tip-head { color: #c9d3e3; margin-bottom: .25rem; }
+.tip-key { width: .8rem; height: 2px; display: inline-block; }
+.tip strong { font-weight: 600; }
+.table-view { margin-top: .6rem; font-size: .84rem; }
+.table-view summary { cursor: pointer; color: var(--muted); }
+table.mini { border-collapse: collapse; margin-top: .5rem; width: 100%; }
+.mini th, .mini td { text-align: right; padding: .25rem .6rem; border-bottom: 1px solid var(--rule); }
+.mini th:first-child, .mini td:first-child { text-align: left; }
+.mini th { color: var(--faint); font-weight: 500; }
+.feed { list-style: none; padding: 0; margin: .75rem 0 0; }
+.feed li { display: grid; grid-template-columns: auto 1fr auto; gap: .7rem; align-items: baseline; padding: .55rem 0;
+           border-bottom: 1px solid var(--rule); font-size: .86rem; }
+.feed li:last-child { border-bottom: 0; }
+.feed-what { min-width: 0; }
+.feed-what b { font-weight: 500; }
+.feed-what span { display: block; color: var(--muted); font-size: .8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.feed time { color: var(--faint); font-size: .8rem; }
+.v-SHADOW, .v-ENFORCE { color: var(--hold); }
+.shadow-tag { font-style: normal; font-size: .74rem; color: var(--hold); }
+
 @media (max-width: 760px) {
   .bar { position: static; padding: .7rem 1rem; gap: .8rem; }   /* the wrapped bar is too tall to keep pinned */
   .chain { margin-left: 0; }
@@ -179,5 +240,9 @@ table.audit { width: 100%; border-collapse: collapse; font-size: .86rem; }
   .done { grid-template-columns: 3rem 1fr; }
   .tally { gap: 1.4rem; }
   .tally > span:last-child { margin-left: 0; }
+  .kpis { grid-template-columns: 1fr 1fr; }
+  .overview-grid { grid-template-columns: 1fr; }
+  .phone-link { margin-left: 0; }
+  .mode-banner { padding: .65rem 1rem; }
 }
 @media (prefers-reduced-motion: reduce) { .hold.arrive { animation: none; } }

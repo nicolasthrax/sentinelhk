@@ -10,12 +10,12 @@ from __future__ import annotations
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse, PlainTextResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from .. import config as C
-from .. import store
+from .. import regmap, report, store
 
 HERE = Path(__file__).parent
 app = FastAPI(title="SentinelHK officer console", version=C.VERSION)
@@ -38,11 +38,34 @@ def index():
     return FileResponse(HERE / "static" / "index.html")
 
 
+@app.get("/m")
+def phone():
+    """Phone approval view: the oldest pending hold, one at a time."""
+    return FileResponse(HERE / "static" / "mobile.html")
+
+
 @app.get("/api/summary")
 def summary():
     counts = {k: 0 for k in ("ALLOW", "MASK", "HOLD", "BLOCK")}
     counts.update({k: n for k, n in store.verdict_counts().items() if k in counts})
-    return {"counts": counts, "pending": store.count_holds("pending"), "chain": store.verify_cached(), "version": C.VERSION}
+    return {"counts": counts, "pending": store.count_holds("pending"), "chain": store.verify_cached(), "version": C.VERSION,
+            "mode": store.get_mode(), "hold_timeout": C.hold_timeout()}
+
+
+@app.get("/api/overview")
+def overview():
+    return store.overview()
+
+
+@app.get("/api/regmap")
+def rule_basis():
+    """Each rule ID with the guidance it maps to (the team's mapping; no compliance claim)."""
+    return regmap.table()
+
+
+@app.get("/report", response_class=HTMLResponse)
+def audit_report():
+    return report.build_html()
 
 
 @app.get("/api/holds")

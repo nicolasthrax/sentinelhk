@@ -20,7 +20,15 @@ Team Northbound, Student Stream, Cyberport Hong Kong AI Agent Challenge 2026. **
 - **Hidden instructions.** Base64, hex, URL encoding, ROT13, zero-width characters and invisible Unicode tag characters are decoded and checked, in English and in Chinese, including Cantonese.
 - **Officer console.** A hold queue showing the client's request next to the outside content the action came from, with approve and reject. Also an audit log and a kill switch for each agent.
 - **Tamper-evident audit log.** Each row's SHA-256 hash includes the row before it, so any edit or deletion is detected. The latest hash is also kept in a file outside the database, so deleting the newest rows or rebuilding every hash is detected too (a bank would keep that file in write-once storage). It can be exported as CSV or JSON.
-- **An optional LLM judge (layer 4).** It can only raise a verdict to HOLD and fails open. The model is swappable: SCNet (OpenAI-compatible) or Claude.
+- **An optional LLM judge (layer 4).** It can only raise a verdict to HOLD and fails open. The model is swappable: SCNet, any OpenAI-compatible API, or Claude.
+
+## Added on 15 Dec
+
+- **Risk overview.** A new Overview tab in the console: agents live, actions today, blocks, holds awaiting approval, an hourly chart of decisions by verdict, and the latest events.
+- **Audit report with a guidance mapping.** `/report` (or the Audit report button) gives a printable report: the chain check and head hash, decisions per agent, every held action with the officer's decision and note, blocks, officer actions, and each rule that fired with the Hong Kong guidance it maps to. The same mapping appears under each reason on a held action and as a tooltip on rule IDs in the audit log. The mapping lives in `sentinelhk/regmap.py`, is computed at display time, and makes no compliance claim.
+- **Phone approval view.** `/m` shows the oldest held action on a phone-sized screen, with the reasons, a countdown to the agent's timeout, and approve or reject.
+- **Shadow mode, for a first pilot.** `python -m sentinelhk.cli mode shadow` keeps every check and audit row but holds and masks nothing: calls go to the bank and the log records the verdict each would have had. Who may call what is still enforced: unregistered or suspended agents, forbidden or out-of-scope tools, another client's data, and calls the gateway could not check are blocked. `mode enforce` switches back. Every switch is written to the audit chain.
+- **SCNet provider ready.** `SENTINEL_LLM_PROVIDER=scnet` uses SCNet's Anthropic-style endpoint, which is where SCNet documents tool calling. It is tested with a stub client, not yet against the live API.
 
 ## Results on our own red-team set (191 cases)
 
@@ -59,7 +67,7 @@ python -m sentinelhk.cli reset
 python -m sentinelhk.cli dashboard
 ```
 
-Open http://127.0.0.1:8700.
+Open http://127.0.0.1:8700. Held actions is the default tab; Overview shows the risk overview. The phone approval view is at http://127.0.0.1:8700/m and the printable audit report at http://127.0.0.1:8700/report (or `python -m sentinelhk.cli report > report.html`).
 
 **Terminal 2: the bank's AI agent**
 
@@ -84,28 +92,41 @@ python -m agent.run --all --auto-decide reject
 python -m sentinelhk.cli tamper-demo
 ```
 
-Other commands: `python -m sentinelhk.cli verify` and `python -m sentinelhk.cli export --format csv > audit.csv`.
+**Shadow mode:** log what would have happened without enforcing it, then switch back:
+
+```bash
+python -m sentinelhk.cli mode shadow
+python -m agent.run --scenario poisoned_email      # the payment goes through; the log shows HOLD + SHADOW
+python -m sentinelhk.cli mode enforce
+```
+
+Other commands: `python -m sentinelhk.cli verify`, `python -m sentinelhk.cli mode` (show the current mode) and `python -m sentinelhk.cli export --format csv > audit.csv`.
 
 ## Run the tests
 
 ```bash
-python -m pytest -q                 # 99 unit and end-to-end tests
-python -m tests.redteam.run         # 191-case red-team set; rewrites docs/REDTEAM_REPORT.md
+python -m pytest -q                       # 113 unit and end-to-end tests
+python -m tests.redteam.run               # 191-case red-team set; rewrites docs/REDTEAM_REPORT.md
+python -m tests.redteam.run --no-write    # same, without touching the report
 ```
 
 ## Use a real model (optional)
 
 The gateway itself needs no model. A model is only needed to let an LLM drive the demo agent (`--mode llm`) or to switch on the layer 4 judge. **Check the cost with the team before you do this.**
 
-**SCNet (Cyberport credit, OpenAI-compatible):**
+**SCNet (Cyberport credit):** SCNet documents tool calling on its Anthropic-style Messages endpoint (`https://api.scnet.cn/api/llm/anthropic/v1/messages`), not on `/chat/completions`, so the `scnet` provider uses that endpoint through the `anthropic` SDK. Your SCNet key is sent as a Bearer token; no `ANTHROPIC_*` key is read, so the team's Claude key is never sent to SCNet. Listing models is free; running them uses the credit.
 
 ```bash
-export SENTINEL_LLM_PROVIDER=openai
-export LLM_BASE_URL=https://api.scnet.cn/api/llm/v1     # the default
-export LLM_API_KEY=...                                   # from your SCNet console
-export LLM_MODEL=...                                     # pick a model from GET /models that supports tool calling
+export SENTINEL_LLM_PROVIDER=scnet
+export LLM_API_KEY=...                       # from your SCNet console
+python -m sentinelhk.llm models              # list model IDs (free)
+export LLM_MODEL=...                         # one that supports tool calling
 python -m agent.run --scenario poisoned_email --mode llm
 ```
+
+The `scnet` provider ignores `LLM_BASE_URL`, so an old `LLM_BASE_URL=https://api.scnet.cn/api/llm/v1` in your shell does no harm. Set `SCNET_MESSAGES_URL` only if SCNet moves its endpoint.
+
+**Any other OpenAI-compatible API:** `SENTINEL_LLM_PROVIDER=openai` with `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL`.
 
 **Claude Haiku (fallback, paid by the team):**
 
@@ -137,8 +158,11 @@ To run the red-team set with the judge on: `python -m tests.redteam.run --judge`
 | `sentinelhk/pii.py` | HKID, account and card detection; partial masks and the token vault |
 | `sentinelhk/injection.py` | Instruction-hijack phrases in English and Chinese, checked in every decoded view |
 | `sentinelhk/proxy.py` | MCP proxy: checks, forwards, holds and waits, and masks results |
-| `sentinelhk/store.py` | Audit hash chain, hold queue, sessions, kill switch |
-| `sentinelhk/llm.py` | Swappable model access (SCNet, Claude, or off) and the judge prompt |
+| `sentinelhk/store.py` | Audit hash chain, hold queue, sessions, kill switch, gateway mode, overview figures |
+| `sentinelhk/regmap.py` | Which Hong Kong guidance each rule ID maps to (shown in the console and the report) |
+| `sentinelhk/report.py` | The printable audit report |
+| `sentinelhk/dashboard/` | Officer console (`/`), phone approval view (`/m`), report (`/report`), JSON API |
+| `sentinelhk/llm.py` | Swappable model access (SCNet, OpenAI-compatible, Claude, or off) and the judge prompt |
 | `sentinelhk/config.py` | Limits, the agent registry, tool categories |
 | `bank/` | Mock bank MCP server and synthetic data |
 | `agent/` | Demo agent (scripted or LLM) and the four scenarios |
@@ -149,11 +173,12 @@ The client's own request reaches the gateway through the bank's front end (in th
 
 ## Limits of this prototype
 
-- The console has no login and listens on 127.0.0.1 only. A bank deployment needs SSO and four-eyes approval above a set amount.
+- The console and the phone view have no login and listen on 127.0.0.1 only. A bank deployment needs SSO and four-eyes approval above a set amount; the phone view would also need device enrolment.
 - If an attacker takes over the client's own app session, provenance treats the attacker as the client.
 - Masking covers HKID, account and card numbers, not names, addresses or passport numbers.
 - Calls in one session are checked one at a time inside one proxy process. Two proxy processes on the same session would not share that lock.
 - When the client names several payees, each amount is matched to the nearest payee in the request (P07). Unusual wording can match an amount to the wrong payee; the result is then a hold, never a wrongly allowed payment.
 - If the client names no amount, the agent may choose up to HK$50,000 itself (`UNSTATED_AMOUNT_LIMIT` in `config.py`); above that, an officer decides.
-- The hold waits up to 5 minutes (`SENTINEL_HOLD_TIMEOUT`). After that the agent gets a reference and can call `check_approval` later.
-- Regulation: the design maps to the HKMA's guiding principles on generative AI (human oversight, auditability, masking with pseudonymous identifiers, kill switch) and to the PCPD's agentic AI guidance (August 2026). This is a prototype and makes no compliance claim. See [docs/RESEARCH.md](docs/RESEARCH.md).
+- The hold waits up to 5 minutes (`SENTINEL_HOLD_TIMEOUT`). After that the agent gets a reference and can call `check_approval` later. The phone view's countdown reads the same variable, so start the console and the agent with the same value.
+- In shadow mode the agent and the model see unmasked bank results. The audit log, the session store and any later hold stay masked, and placeholders are never turned back into full values in text that leaves the bank. Shadow figures come from the same checks, but an agent that behaves differently on unmasked data may make different calls.
+- Regulation: the design maps to the HKMA's Supervisory Guidance on responsible AI adoption (Oct 2026), the HKMA discussion paper on agentic AI governance (Nov 2026; preliminary views, comments due 1 Feb 2027), the PCPD's agentic AI guidance (Aug 2026) and the PDPO's data protection principles. The rule-by-rule mapping is the team's own. This is a prototype and makes no compliance claim. See [docs/RESEARCH.md](docs/RESEARCH.md).

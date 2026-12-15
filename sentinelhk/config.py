@@ -78,3 +78,14 @@ OUTBOUND_TEXT_ARGS = ("body", "message", "subject", "text")
 
 # --- Holds --------------------------------------------------------------------------
 HOLD_TIMEOUT_SECONDS = 300     # how long a held tool call waits for an officer
+
+
+def hold_timeout() -> float:
+    """Seconds a held call waits for an officer: SENTINEL_HOLD_TIMEOUT, or the default if unset or not a number.
+    The proxy and the console both read it here, so the phone view's countdown matches the agent's wait."""
+    import os
+    try:
+        t = float(os.environ.get("SENTINEL_HOLD_TIMEOUT", HOLD_TIMEOUT_SECONDS))
+    except ValueError:
+        return float(HOLD_TIMEOUT_SECONDS)
+    return t if t >= 0 else float(HOLD_TIMEOUT_SECONDS)     # NaN or negative: the default

@@ -82,14 +82,15 @@ Building early is allowed, and a working demo link helps the proposal, so the sc
 | 12 Dec | M3 (rules side): provenance and session layers, 175-case red-team set, before/after report | Done; LLM judge built but not yet evaluated |
 | 13 Dec | Code review: 11 fixes (parallel calls, approved-hold execution, amount checks, recipients, name matching, audit anchor and others); set grows to 183 cases | Done |
 | 13 Dec | Second code review: 10 fixes (amount parsing, amount–payee pairing P07, export count and field checks, client replies after outside content, console hold list, judge answers, cached chain check, git); set grows to 191 cases | Done |
-| 20 Dec | Model: claim the SCNet credit, check which SCNet models support tool calling, run the agent and judge on SCNet | To do (needs the credit form) |
+| 15 Dec | Action plan, round 1 (from the deck audit): risk overview tab, audit report with a rule-to-guidance mapping, phone approval view, shadow mode, SCNet provider ready (stub-tested); discussion paper and bank count checked against primary sources; code review fixes (shadow mode keeps identity and scope blocks); 113 tests, red-team figures unchanged | Done |
+| 20 Dec | Model: once the SCNet credit is approved, list models (free), check which support tool calling, run the agent and judge on SCNet | Waiting for credit approval; code ready |
 | 27 Dec | Held-out cases from someone who has not read the code; AgentDojo banking suite as a stretch goal | To do |
 | 3 Jan 2027 | **Proposal due**, with demo video and repo link | To do |
 | 29 Jan–22 Feb | Shortlist build window: polish, judge evaluation, pitch figures | If shortlisted |
 | 22–28 Feb | Pitch | If shortlisted |
 
 ## Cost
-- Model access is swappable (`SENTINEL_LLM_PROVIDER`): first choice is an SCNet model on the Cyberport credit (OpenAI-compatible API, free to us until 31 Mar 2027); fallback is Claude Haiku 5.5, paid by the team (estimate US$15–30).
+- Model access is swappable (`SENTINEL_LLM_PROVIDER`): first choice is an SCNet model on the Cyberport credit (provider `scnet`, using SCNet's Anthropic-style endpoint, where it documents tool calling; free to us until 31 Mar 2027 once approved); fallback is Claude Haiku 5.5, paid by the team (estimate US$15–30).
 - Everything built so far runs with no model at all: rules, provenance, session checks, masking, dashboard, audit log and the scripted demo agent. Spend so far: US$0.
 - Nothing paid is used until you say so.
 
@@ -100,11 +101,11 @@ Building early is allowed, and a working demo link helps the proposal, so the sc
 | We overfit to tests we wrote ourselves | Held-out cases written by the other teammate; AgentDojo as a stretch goal; the report says plainly which tests are ours |
 | The live demo fails (network, model randomness) | Temperature 0, a replay mode using recorded LLM responses, and a backup video |
 | A long HOLD times out in the MCP client | Progress notifications, with the `check_approval` fallback |
-| Overclaiming the regulation | We say "maps to" the HKMA and PCPD guidance, never "compliant". The discussion-paper details are secondary and need checking. |
+| Overclaiming the regulation | We say "maps to" the HKMA and PCPD guidance, never "compliant". The discussion paper has now been read in full (15 Dec); it sets out preliminary views and creates no new obligations, so we cite it as direction of travel. |
 | Scope creep for 2 people | Layers 0–3 and the dashboard are must-haves. The LLM judge and AgentDojo are cut first. |
 
 ## Decisions (answered 12 Dec 2026)
-1. Credit: US$300 on SCNet.AI (Hygon), 25 Nov 2026–31 Mar 2027, claimed with the form in the Cyberport email. Use an SCNet model if it offers an OpenAI-style API; fall back to Claude Haiku at the team's cost.
+1. Credit: US$300 on SCNet.AI (Hygon), 25 Nov 2026–31 Mar 2027, claimed with the form in the Cyberport email (not yet approved as of 15 Dec). Use an SCNet model; fall back to Claude Haiku at the team's cost.
 2. Building before 29 Jan: allowed; build now, demo link with the 3 Jan proposal.
 3. Pitch leads with source tracking (provenance); the LLM classifier is the second layer. Slide 4 can change.
 4. v0 files: saved in `v0/` and their figures reproduced exactly.

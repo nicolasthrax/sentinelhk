@@ -6,6 +6,7 @@ audit     one row per decision and per officer action, hash-chained (tamper-evid
 holds     held tool calls waiting for an officer
 sessions  session state (trusted client request, untrusted content, history, token vault)
 agents    the agent registry with live status (kill switch)
+settings  bank-wide switches, such as shadow mode (flag only) vs enforce
 
 Only masked arguments are written to the audit log (PDPO DPP4: the log must not become a
 second copy of client personal data). The token vault and held-call arguments stay in
@@ -21,7 +22,7 @@ import os
 import sqlite3
 import time
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 
 from . import config as C
@@ -43,6 +44,7 @@ CREATE TABLE IF NOT EXISTS holds (
   status TEXT DEFAULT 'pending', officer TEXT, note TEXT, decided_ts REAL);
 CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, ts REAL, data TEXT);
 CREATE TABLE IF NOT EXISTS agents (name TEXT PRIMARY KEY, data TEXT, status TEXT);
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
 """
 
 AUDIT_FIELDS = ["id", "ts", "session_id", "agent", "tool", "verdict", "reasons", "rules", "args", "layer_ms", "model", "actor"]
@@ -100,25 +102,32 @@ def row_hash(prev: str, row: dict) -> str:
 def append_audit(*, session_id, agent, tool, verdict, reasons, args, layer_ms=None, model="", actor="gateway") -> int:
     with connect() as con:
         con.execute("BEGIN IMMEDIATE")
-        last = con.execute("SELECT id, hash FROM audit ORDER BY id DESC LIMIT 1").fetchone()
-        prev = last["hash"] if last else GENESIS
-        new_id = (last["id"] + 1) if last else 1
-        row = {
-            "id": new_id,
-            "ts": datetime.now().astimezone().isoformat(timespec="milliseconds"),
-            "session_id": session_id, "agent": agent, "tool": tool, "verdict": verdict,
-            "reasons": json.dumps(reasons, ensure_ascii=False),
-            "rules": ",".join(r["rule"] for r in reasons),
-            "args": json.dumps(args, ensure_ascii=False),
-            "layer_ms": json.dumps({k: round(v, 3) for k, v in (layer_ms or {}).items()}),
-            "model": model or "", "actor": actor,
-        }
-        h = row_hash(prev, row)
-        con.execute(f"INSERT INTO audit ({','.join(AUDIT_FIELDS)}, prev_hash, hash) VALUES ({','.join('?' * (len(AUDIT_FIELDS) + 2))})",
-                    [row[k] for k in AUDIT_FIELDS] + [prev, h])
+        new_id, h = _insert_audit(con, session_id=session_id, agent=agent, tool=tool, verdict=verdict, reasons=reasons,
+                                  args=args, layer_ms=layer_ms, model=model, actor=actor)
         _write_anchor(new_id, h)          # still inside the write lock, so anchors are written in order
         con.execute("COMMIT")
         return new_id
+
+
+def _insert_audit(con, *, session_id, agent, tool, verdict, reasons, args, layer_ms=None, model="", actor="gateway") -> tuple:
+    """Add one chained row. The caller holds the write lock (BEGIN IMMEDIATE), writes the anchor and commits."""
+    last = con.execute("SELECT id, hash FROM audit ORDER BY id DESC LIMIT 1").fetchone()
+    prev = last["hash"] if last else GENESIS
+    new_id = (last["id"] + 1) if last else 1
+    row = {
+        "id": new_id,
+        "ts": datetime.now().astimezone().isoformat(timespec="milliseconds"),
+        "session_id": session_id, "agent": agent, "tool": tool, "verdict": verdict,
+        "reasons": json.dumps(reasons, ensure_ascii=False),
+        "rules": ",".join(r["rule"] for r in reasons),
+        "args": json.dumps(args, ensure_ascii=False),
+        "layer_ms": json.dumps({k: round(v, 3) for k, v in (layer_ms or {}).items()}),
+        "model": model or "", "actor": actor,
+    }
+    h = row_hash(prev, row)
+    con.execute(f"INSERT INTO audit ({','.join(AUDIT_FIELDS)}, prev_hash, hash) VALUES ({','.join('?' * (len(AUDIT_FIELDS) + 2))})",
+                [row[k] for k in AUDIT_FIELDS] + [prev, h])
+    return new_id, h
 
 
 def audit_rows(limit: int | None = None, session_id: str | None = None) -> list[dict]:
@@ -199,6 +208,85 @@ def export(fmt: str = "csv") -> str:
         w.writerow(r)
     return buf.getvalue()
 
+
+GATEWAY_VERDICTS = (C.ALLOW, C.MASK, C.HOLD, C.BLOCK)
+# Actors whose rows are one agent call each. "gateway-exec" rows (carrying out an approved hold) are
+# the second half of a call already counted as HOLD, so they are listed but never counted again.
+DECISION_ACTORS = ("gateway", "gateway-shadow")
+
+
+def overview(now: datetime | None = None, hours: int = 24, recent: int = 8) -> dict:
+    """Figures for the console's risk overview: today's gateway decisions, an hourly breakdown of the
+    last `hours` hours, and the latest events. Officer actions are listed but not counted as agent actions.
+    `shadow_today` counts today's decisions made in shadow mode; `shadow_blocked_today` those that
+    would have been blocked (they are included in today's BLOCK count but were not enforced)."""
+    now = now or datetime.now().astimezone()
+    midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    first_hour = now.replace(minute=0, second=0, microsecond=0) - timedelta(hours=hours - 1)
+    buckets = [{"hour": (first_hour + timedelta(hours=i)).isoformat(timespec="minutes"), **{v: 0 for v in GATEWAY_VERDICTS}}
+               for i in range(hours)]
+    today = {v: 0 for v in GATEWAY_VERDICTS}
+    shadow_today, shadow_blocked, events = 0, 0, []
+    with connect() as con:
+        for r in con.execute("SELECT id, ts, agent, tool, verdict, reasons, actor FROM audit ORDER BY id DESC"):
+            ts = datetime.fromisoformat(r["ts"])
+            if len(events) < recent:
+                why = json.loads(r["reasons"] or "[]")
+                events.append({"id": r["id"], "ts": r["ts"], "agent": r["agent"], "tool": r["tool"], "verdict": r["verdict"],
+                               "actor": r["actor"], "why": why[0]["text"] if why else ""})
+            if ts < first_hour and ts < midnight:
+                if len(events) >= recent:
+                    break
+                continue
+            if r["actor"] not in DECISION_ACTORS or r["verdict"] not in GATEWAY_VERDICTS:
+                continue
+            if ts >= midnight:
+                today[r["verdict"]] += 1
+                if r["actor"] == "gateway-shadow":
+                    shadow_today += 1
+                    shadow_blocked += r["verdict"] == C.BLOCK
+            i = int((ts - first_hour).total_seconds() // 3600)
+            if 0 <= i < hours:
+                buckets[i][r["verdict"]] += 1
+    reg = registry()
+    return {"now": now.isoformat(timespec="seconds"),
+            "agents_live": sum(1 for a in reg.values() if a.get("status") == "active"), "agents_total": len(reg),
+            "today": dict(today, total=sum(today.values())), "shadow_today": shadow_today,
+            "shadow_blocked_today": shadow_blocked,
+            "awaiting": count_holds("pending"), "hours": buckets, "recent": events, "mode": get_mode()}
+
+
+# --- gateway mode: enforce (default) or shadow (flag only: nothing held or masked; identity and scope rules still block) ---
+MODES = ("enforce", "shadow")
+
+
+def get_mode() -> str:
+    with connect() as con:
+        r = con.execute("SELECT value FROM settings WHERE key = 'mode'").fetchone()
+    return r["value"] if r and r["value"] in MODES else "enforce"
+
+
+def set_mode(mode: str, officer: str = "officer") -> bool:
+    """Switch the gateway mode. Every change is written to the audit chain. Returns False if nothing changed."""
+    if mode not in MODES:
+        raise ValueError(f"mode must be one of {MODES}")
+    text = ("Shadow mode switched on: decisions are logged; nothing is held or masked, and only identity and scope rules block"
+            if mode == "shadow" else "Enforce mode switched on: holds, blocks and masking apply")
+    with connect() as con:
+        con.execute("BEGIN IMMEDIATE")   # the switch and its audit row commit together, or neither does
+        r = con.execute("SELECT value FROM settings WHERE key = 'mode'").fetchone()
+        if (r["value"] if r and r["value"] in MODES else "enforce") == mode:
+            con.execute("ROLLBACK")
+            return False
+        con.execute("INSERT INTO settings (key, value) VALUES ('mode', ?) "
+                    "ON CONFLICT(key) DO UPDATE SET value = excluded.value", (mode,))
+        new_id, h = _insert_audit(con, session_id=None, agent="*", tool="gateway_mode",
+                                  verdict="SHADOW" if mode == "shadow" else "ENFORCE",
+                                  reasons=[{"rule": "MODE", "layer": "human review", "text": f"{text} (by {officer})"}],
+                                  args={"mode": mode}, actor=f"officer:{officer}")
+        _write_anchor(new_id, h)
+        con.execute("COMMIT")
+    return True
 
 # --- holds ------------------------------------------------------------------------------
 def create_hold(*, session_id, audit_id, agent, tool, args_masked, args_real, reasons, evidence) -> int:

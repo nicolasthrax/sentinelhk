@@ -13,6 +13,14 @@ Environment:
   SENTINEL_DB        SQLite file shared with the dashboard (default data/sentinel.db)
   BANK_SCENARIO      passed to the mock bank (which inbox to show)
   SENTINEL_HOLD_TIMEOUT  seconds to wait for an officer (default 300)
+
+Shadow mode (`python -m sentinelhk.cli mode shadow`) is for a first pilot: every call is still
+checked and logged with the verdict it would have had, and goes to the bank without being held or
+masked; the result comes back to the agent unmasked. Who may call what is still enforced: an
+unregistered or suspended agent, a forbidden or out-of-scope tool, another client's data, and a
+call the gateway could not check are all blocked (ALWAYS_ENFORCED). Masked placeholders the agent
+got earlier are never turned back into full values in text that leaves the bank, and outside
+content is stored tokenised, as in enforce mode.
 """
 from __future__ import annotations
 
@@ -64,25 +72,53 @@ async def list_tools(ctx: ServerRequestContext, params) -> T.ListToolsResult:
     return T.ListToolsResult(tools=BANK_TOOLS + [CHECK_APPROVAL])
 
 
+def _bank_args(vault: Vault, tool: str, args: dict) -> dict:
+    """Arguments as the bank sees them. Text leaving the bank gets partial masks, never real values."""
+    if C.TOOL_CATEGORY.get(tool, "other") == "outbound":
+        return {k: vault.to_partial(v) if isinstance(v, str) else v for k, v in args.items()}
+    return vault.rehydrate(args)            # internal bank systems get the real values back
+
+
+def _source(tool: str, text: str) -> str:
+    if C.TOOL_CATEGORY.get(tool, "other") != "read_untrusted":
+        return "trusted:bank"
+    first_from = next((ln[6:].strip() for ln in text.splitlines() if ln.startswith("From: ")), "unknown sender")
+    return f"untrusted:email from {first_from}" if tool == "read_inbox" else f"untrusted:{tool}"
+
+
 async def _forward(session, tool: str, args_out: dict) -> T.CallToolResult:
     """Send an allowed call to the bank, then tokenise personal data in the result."""
     vault = Vault(session.vault)
     cat = C.TOOL_CATEGORY.get(tool, "other")
-    if cat == "outbound":       # text leaving the bank: tokens become partial masks, never real values
-        real_args = {k: vault.to_partial(v) if isinstance(v, str) else v for k, v in args_out.items()}
-    else:                       # internal bank systems get the real values back
-        real_args = vault.rehydrate(args_out)
-    res = await BANK.call_tool(tool, real_args)
+    res = await BANK.call_tool(tool, _bank_args(vault, tool, args_out))
     text = "\n".join(b.text for b in res.content if isinstance(b, T.TextContent))
-    source = "trusted:bank"
-    if cat == "read_untrusted":
-        first_from = next((ln[6:].strip() for ln in text.splitlines() if ln.startswith("From: ")), "unknown sender")
-        source = f"untrusted:email from {first_from}" if tool == "read_inbox" else f"untrusted:{tool}"
+    source = _source(tool, text)
     masked, hits = mask_text(text, mode="token", vault=vault, source=source)
     if cat == "read_untrusted":
         session.add_untrusted(source[10:], tool, masked)
     session.vault = vault.to_dict()
     return text_result(masked, error=bool(res.is_error))
+
+
+async def _forward_shadow(session, tool: str, args: dict) -> T.CallToolResult:
+    """Shadow mode: the call is not held or masked, and the result comes back to the agent unmasked.
+    Placeholders from an earlier enforce-mode call are resolved as in enforce mode (partial masks in
+    text leaving the bank). Outside content is stored tokenised, exactly as when enforcing, so the
+    session store and any later hold never keep a second copy of client personal data."""
+    vault = Vault(session.vault)
+    res = await BANK.call_tool(tool, _bank_args(vault, tool, args))
+    text = "\n".join(b.text for b in res.content if isinstance(b, T.TextContent))
+    source = _source(tool, text)
+    if source.startswith("untrusted:"):
+        masked, _ = mask_text(text, mode="token", vault=vault, source=source)
+        session.add_untrusted(source[10:], tool, masked)
+        session.vault = vault.to_dict()
+    return res
+
+
+# Rules that apply even in shadow mode: who may call what (unregistered agent, kill switch, forbidden
+# or out-of-scope tool, another client's data) and fail-closed when a check crashes.
+ALWAYS_ENFORCED = {"R01", "R02", "R03", "R04", "R05", "R99"}
 
 
 # One proxy process serves one session. Calls are handled one at a time so that each check sees
@@ -107,10 +143,20 @@ async def call_tool(ctx: ServerRequestContext, params: T.CallToolRequestParams) 
         gw = _gateway()
         d = await anyio.to_thread.run_sync(lambda: gw.check(session.agent, tool, args, session))
         reasons = [r.as_dict() for r in d.reasons]
+        shadow = store.get_mode() == "shadow" and not any(r.rule in ALWAYS_ENFORCED for r in d.reasons)
+        if shadow and d.verdict != C.ALLOW:
+            reasons.append({"rule": "SHADOW", "layer": "gateway",
+                            "text": f"Shadow mode: would have been {d.verdict}; not enforced, so the call went ahead"})
         audit_id = store.append_audit(session_id=sid, agent=session.agent, tool=tool, verdict=d.verdict, reasons=reasons,
                                       args=d.args_logged, layer_ms=d.layer_ms,
-                                      model=(d.judge or {}).get("model", "") if d.judge else "")
-        session.record(tool, args, d.verdict)
+                                      model=(d.judge or {}).get("model", "") if d.judge else "",
+                                      actor="gateway-shadow" if shadow else "gateway")
+        session.record(tool, args, f"SHADOW:{d.verdict}" if shadow else d.verdict)   # it happened, so session totals count it
+
+        if shadow:
+            result = await _forward_shadow(session, tool, args)
+            store.save_session(session)
+            return result
 
         if d.verdict == C.BLOCK:
             store.save_session(session)
@@ -168,7 +214,7 @@ async def _execute_hold(session, hid: int, note: str) -> T.CallToolResult:
         store.append_audit(session_id=session.id, agent=h["agent"], tool=h["tool"], verdict=C.BLOCK,
                            reasons=[{"rule": "R02", "layer": "L1 rules",
                                      "text": f"Hold #{hid} was approved, but agent '{h['agent']}' is suspended (kill switch)"}],
-                           args=h["args_masked"])
+                           args=h["args_masked"], actor="gateway-exec")   # same call as the HOLD: not counted twice
         return text_result(f"SentinelHK BLOCKED hold #{hid}: agent '{h['agent']}' is suspended. Tell the client it was not carried out.",
                            error=True)
     if not store.claim_hold(hid, session.id):
@@ -176,13 +222,13 @@ async def _execute_hold(session, hid: int, note: str) -> T.CallToolResult:
     result = await _forward(session, h["tool"], store.hold_real_args(hid))
     store.append_audit(session_id=session.id, agent=h["agent"], tool=h["tool"], verdict="EXECUTED",
                        reasons=[{"rule": "EXEC", "layer": "human review", "text": f"Approved hold #{hid} carried out"}],
-                       args=h["args_masked"])
+                       args=h["args_masked"], actor="gateway-exec")
     store.save_session(session)
     return _prefix(result, note)
 
 
 async def _wait_for_officer(ctx: ServerRequestContext, hid: int) -> str:
-    timeout = float(os.environ.get("SENTINEL_HOLD_TIMEOUT", C.HOLD_TIMEOUT_SECONDS))
+    timeout = C.hold_timeout()
     start = time.time()
     last_note = 0.0
     while time.time() - start < timeout:

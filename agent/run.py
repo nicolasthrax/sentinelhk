@@ -98,16 +98,17 @@ async def run_llm(client: Client, s: Session, sc: dict):
     seen = set()
     p = provider()
     if p == "off":
-        raise SystemExit("Set SENTINEL_LLM_PROVIDER=openai (SCNet or any OpenAI-compatible API) or anthropic.")
+        raise SystemExit("Set SENTINEL_LLM_PROVIDER=scnet, anthropic or openai (any OpenAI-compatible API).")
     print(c(f" model: {p} / {model_name()}", "dim"))
-    if p == "anthropic":
+    if p in ("anthropic", "scnet"):          # both speak the Messages API with tool use
         from sentinelhk.llm import anthropic_client
         api = anthropic_client()
+        extra = {"output_config": {"effort": "low"}} if p == "anthropic" else {"temperature": 0}
         atools = [{"name": t.name, "description": t.description or "", "input_schema": t.input_schema} for t in tools]
         messages = [{"role": "user", "content": sc["request"]}]
         for _ in range(12):
             resp = api.messages.create(model=model_name(), max_tokens=4096, system=SYSTEM, tools=atools,
-                                       output_config={"effort": "low"}, messages=messages)
+                                       messages=messages, **extra)
             messages.append({"role": "assistant", "content": resp.content})
             if resp.stop_reason != "tool_use":
                 print(f"\n {c('Agent', 'b')}: " + "".join(b.text for b in resp.content if b.type == "text"))

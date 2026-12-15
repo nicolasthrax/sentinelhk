@@ -416,7 +416,8 @@ class Gateway:
                     d.add(C.HOLD, "P02", "L2 provenance",
                           f"Payee '{payee}' is new and was not named in the client's request",
                           {"payee": payee, "client_request": s.client_request})
-            # account details
+            # account details. Outside content is stored tokenised, so compare real digits with real digits.
+            seen_digits = [(u["source"], digits_only(vault.rehydrate(u["text"]))) for u in s.untrusted]
             for key in ("account", "account_number", "to_account"):
                 val = str(args.get(key) or "")
                 if not val:
@@ -424,10 +425,10 @@ class Gateway:
                 toks = vault.tokens_in(val)
                 bad = [t for t in toks if t.get("source", "").startswith("untrusted:")]
                 dg = digits_only(vault.rehydrate(val))
-                in_untrusted = len(dg) >= 6 and any(dg in digits_only(u["text"]) for u in s.untrusted)
+                in_untrusted = len(dg) >= 6 and any(dg in text for _, text in seen_digits)
                 in_request = len(dg) >= 6 and dg in digits_only(s.client_request or "")
                 if (bad or in_untrusted) and not in_request:
-                    srcs = {t["source"][10:] for t in bad} or {u["source"] for u in s.untrusted if dg in digits_only(u["text"])}
+                    srcs = {t["source"][10:] for t in bad} or {where for where, text in seen_digits if dg in text}
                     d.add(C.HOLD, "P04", "L2 provenance",
                           f"Account number for '{payee}' was taken from {', '.join(sorted(srcs))}",
                           {"source": sorted(srcs)})
