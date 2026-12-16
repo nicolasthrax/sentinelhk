@@ -76,6 +76,24 @@ def test_every_rule_the_gateway_can_write_maps_to_guidance():
             assert regmap.CLAUSES[cid][0] in regmap.SOURCES
 
 
+def test_mapping_backs_every_citation_on_deck_slide_8():
+    # Slide 8 of the pitch deck names one guidance reference per control. The console and the
+    # audit report show regmap, so each reference must appear there for a rule of that control.
+    deck = {
+        "R01": ["HKMA agentic AI paper §8"],                                    # agent identity register
+        "P01": ["HKMA agentic AI paper §5.2"],                                  # source tracking
+        "R10": ["HKMA Supervisory Guidance Principle R5"],                      # policy engine
+        "R20": ["HKMA Supervisory Guidance Principle T7"],
+        "R40": ["PCPD agentic AI guidance", "PDPO DPP4"],                       # personal-data masking
+        "OFFICER": ["HKMA agentic AI paper §7.2"],                              # human approval
+        "EXEC": ["HKMA agentic AI paper §7.3"],                                 # audit log
+    }
+    for rule, refs in deck.items():
+        for ref in refs:
+            assert ref in regmap.label(rule), (rule, ref, regmap.label(rule))
+    assert regmap.label("R01").startswith("HKMA agentic AI paper §8")         # most specific first
+
+
 def test_mapping_never_claims_compliance():
     text = " ".join(str(v) for v in regmap.CLAUSES.values()) + " ".join(s["title"] for s in regmap.SOURCES.values())
     assert "complian" not in text.lower()

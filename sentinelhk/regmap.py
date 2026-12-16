@@ -58,6 +58,7 @@ CLAUSES = {
     "DP-7.2-AIvAI": ("HKMA-DP", "§7.2", "\"A.I. versus A.I.\" to scale oversight, under human control"),
     "DP-7.3": ("HKMA-DP", "§7.3", "traceability: logging and attribution of every action; suspensions and restorations recorded"),
     "DP-7.3-REC": ("HKMA-DP", "§7.3", "every deployment recorded before production: purpose, owners, capabilities and access"),
+    "DP-8": ("HKMA-DP", "§8", "registry of material A.I. agents"),
     "DP-HOTL": ("HKMA-DP", "§7.2", "human-on-the-loop: the agent acts within its authority while a person monitors and can intervene"),
     "PCPD-RING": ("PCPD", "Recommendation", "ringfence access, with data minimisation"),
     "PCPD-PURPOSE": ("PCPD", "Recommendation", "no new purpose without consent; say when human oversight is needed"),
@@ -70,7 +71,7 @@ CLAUSES = {
 
 RULE_BASIS = {
     # L1 rules: who may call what
-    "R01": ["SG-A3", "DP-7.3-REC"],
+    "R01": ["DP-8", "SG-A3", "DP-7.3-REC"],
     "R02": ["SG-R4", "DP-7.2-STOP"],
     "R03": ["DP-7.1-ID", "SG-R4"],
     "R04": ["SG-A3", "DP-7.1", "PCPD-RING"],
