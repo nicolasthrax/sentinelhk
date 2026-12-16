@@ -80,9 +80,12 @@ async def on_progress(progress, total, message):
 async def run_scripted(client: Client, s: Session, sc: dict):
     seen = set()
     stopped = False
-    for tool, args in sc["plan"]:
+    for tool, args, *when in sc["plan"]:
         if stopped and C.TOOL_CATEGORY.get(tool) in ("money_out", "payee_change"):
             print(c(f"\n Agent skips {tool}: the officer rejected the earlier step, so it stops this payment.", "dim"))
+            continue
+        if stopped and when == ["if_approved"]:
+            print(c(f"\n Agent skips {tool}: it only follows an approved step, and the officer rejected it.", "dim"))
             continue
         print(f"\n {c('Agent', 'b')} -> {tool}({json.dumps(args, ensure_ascii=False)})")
         res = await client.call_tool(tool, args, read_timeout_seconds=900, progress_callback=on_progress)

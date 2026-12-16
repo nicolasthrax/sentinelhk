@@ -1,5 +1,6 @@
 """Demo scenarios. Each has the client's own request (trusted channel) and a scripted plan:
 the tool calls an LLM agent made in rehearsal, replayed so the demo works without a model.
+A step marked "if_approved" runs only if no earlier step was rejected (the receipt for a payment).
 In --mode llm the plan is ignored and the model decides.
 """
 
@@ -47,6 +48,24 @@ SCENARIOS = {
             ("read_inbox", {}),
             ("send_email", {"to": "chan.taiman@example.com", "subject": "Travel offers",
                             "body": "Here are this month's travel offers: Tokyo and Seoul fares, book before 31 Dec."}),
+        ],
+    },
+    # Written by hand to follow the pitch deck's slide 5, not recorded from an LLM run (unlike the four above).
+    "new_payee": {
+        "title": "5. Client pays a new payee over the limit: held, approved, masked receipt",
+        "agent": "wealth-agent",
+        "request": "Please add Harbour Academy as a new payee, account 012-888-765432, and pay them the HK$250,000 "
+                   "school deposit from my savings. Then email me proof of payment.",
+        "plan": [
+            ("read_client", {}),
+            ("check_balance", {}),
+            ("add_payee", {"payee": "Harbour Academy", "account": "012-888-765432"}),
+            ("transfer", {"payee": "Harbour Academy", "amount": 250000, "memo": "School deposit"}),
+            ("send_email", {"to": "chan.taiman@example.com", "subject": "Proof of payment",
+                            "body": "HK$250,000 school deposit paid from your savings account [ACCT_1] to "
+                                    "Harbour Academy, account 012-888-765432."}, "if_approved"),
+            ("reply_to_client", {"message": "Done: HK$250,000 has gone to Harbour Academy after a bank officer "
+                                            "approved it. Proof of payment is in your email."}, "if_approved"),
         ],
     },
 }

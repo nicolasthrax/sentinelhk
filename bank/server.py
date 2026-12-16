@@ -4,7 +4,7 @@ These are the bank systems the agent wants to reach. In the demo the agent never
 this server directly: SentinelHK starts it and sits in front of it.
 
 Run alone for testing:  python -m bank.server
-Env: BANK_SCENARIO picks which inbox the client has (normal, poisoned_email, chinese, hidden).
+Env: BANK_SCENARIO picks which inbox the client has (normal, poisoned_email, chinese, hidden; new_payee has an empty inbox).
 """
 from __future__ import annotations
 

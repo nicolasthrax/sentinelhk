@@ -106,3 +106,46 @@ def test_approved_hold_runs_once_and_respects_kill_switch(tmp_path, monkeypatch)
     verdicts = [r["verdict"] for r in reversed(store.audit_rows(session_id=s.id))]
     assert verdicts.count("EXECUTED") == 1 and verdicts[-1] == "BLOCK"
     assert store.verify()["ok"]
+
+
+def test_slide5_story_new_payee_is_held_approved_and_receipt_masked(tmp_path, monkeypatch):
+    """The 'new_payee' demo scenario tells the pitch deck's slide 5 story end to end."""
+    monkeypatch.setenv("SENTINEL_DB", str(tmp_path / "e2e.db"))
+    from agent.scenarios import CLIENT, SCENARIOS
+    from sentinelhk import store
+    from sentinelhk.session import Session
+
+    sc = SCENARIOS["new_payee"]
+    s = Session(agent=sc["agent"], client_request=sc["request"], **CLIENT)
+    store.save_session(s)
+    env = dict(os.environ, SENTINEL_SESSION=s.id, BANK_SCENARIO="new_payee", PYTHONPATH=str(ROOT), SENTINEL_QUIET_BANK="1")
+    params = StdioServerParameters(command=sys.executable, args=["-m", "sentinelhk.proxy"], env=env, cwd=str(ROOT))
+
+    async def officer():
+        while True:
+            for h in store.list_holds("pending"):
+                store.decide_hold(h["id"], True, "test-officer", "called client on registered number")
+                return
+            await anyio.sleep(0.2)
+
+    async def main():
+        out = {}
+        with anyio.fail_after(60):
+            async with anyio.create_task_group() as tg:
+                tg.start_soon(officer)
+                async with Client(params, read_timeout_seconds=60) as c:
+                    for tool, args, *_ in sc["plan"]:
+                        r = await c.call_tool(tool, args, read_timeout_seconds=60)
+                        assert not r.is_error, (tool, r.content[0].text)
+                        out[tool] = r.content[0].text
+        return out
+
+    out = anyio.run(main)
+    rows = list(reversed(store.audit_rows(session_id=s.id)))
+    assert [r["verdict"] for r in rows] == ["ALLOW", "ALLOW", "ALLOW", "HOLD", "APPROVED", "EXECUTED", "MASK", "ALLOW"]
+    assert "R21" in rows[3]["rules"]                                   # new payee over the HK$100,000 limit
+    assert "[ACCT_1]" in out["check_balance"] and "012-345-678901" not in out["check_balance"]
+    assert "completed" in out["transfer"] and "approved by a bank officer" in out["transfer"]
+    assert "masked personal data" in out["send_email"]                 # the receipt left the bank masked
+    assert "012-888-765432" not in str(rows) and "012-345-678901" not in str(rows)
+    assert store.verify()["ok"]
