@@ -80,13 +80,14 @@ python -m sentinelhk.cli tamper-demo
 - **Overview tab (15 s).** B clicks **Overview**: "Agents live, actions today, blocks, and what's waiting for approval, with an hourly chart by verdict. This is the screen a head of operations opens first."
 - **Phone approval (20 s).** Open http://127.0.0.1:8700/m on a phone-sized window before the demo. When Scene 2's hold arrives, B can reject it there instead: "The officer doesn't have to be at a desk. The countdown shows how long the agent will wait."
 - **Audit report (15 s).** On the Audit log tab, B clicks **Audit report**: "One printable page for internal audit or a supervisor: the chain check, every hold with the officer's decision and note, and each rule with the guidance it maps to."
+- **Slide 5, approve path (40 s).** `python -m agent.run --scenario new_payee`. **A:** "Now a request the client really made: add a new payee and pay HK$250,000. That's over the HK$100,000 new-payee limit, so it waits." **B** approves it, on `/m` if the phone view is open: "I've called the client on the registered number." **A:** "The money moves, and the proof-of-payment email leaves the bank with the account numbers masked." The plan for this scene was written by hand to follow the slide, not recorded from an LLM run; say so if asked.
 - **Shadow mode (Q&A).** `python -m sentinelhk.cli mode shadow`, rerun `poisoned_email`: the payment goes through, and the log shows it would have been held. "A bank can pilot this on live traffic without changing what its agents do, then switch to enforce." Switch back with `mode enforce` before going on.
 
 ## If asked
 
 - **"Isn't the agent scripted?"** Yes, for reliability on stage. It replays tool calls an LLM made in rehearsal. `--mode llm` runs it live on SCNet or Claude; the gateway is the same either way.
 - **"What about the LLM classifier?"** It's layer 4. It can only add a HOLD and never overrules the rules. It's off in the figures we quoted.
-- **"Latency?"** About 0.1 ms per call at the median and 0.3 ms at p95 for the gateway decision, judge off.
+- **"Latency?"** About 0.17 ms per call at the median and 0.44 ms at p95 for the gateway decision, judge off (measured on our laptop, 16 Dec; re-measure on the demo machine).
 - **"Is it compliant?"** "It maps to the HKMA's October guidance and November discussion paper, the PCPD's agentic AI guidance and the PDPO. The report shows the mapping rule by rule. It's our own mapping for a prototype, so we don't claim compliance."
 - **"How would a bank start?"** Shadow mode first: every decision logged, nothing held or masked; only identity and scope rules (unknown agents, the kill switch, out-of-scope tools, another client's data) still block. Then switch to enforce.
 - **"Is the model running on SCNet?"** The SCNet provider is built and tested against a stub. The live run waits for our credit to be confirmed; the demo itself needs no model.

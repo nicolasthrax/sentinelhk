@@ -83,6 +83,7 @@ Building early is allowed, and a working demo link helps the proposal, so the sc
 | 13 Dec | Code review: 11 fixes (parallel calls, approved-hold execution, amount checks, recipients, name matching, audit anchor and others); set grows to 183 cases | Done |
 | 13 Dec | Second code review: 10 fixes (amount parsing, amount–payee pairing P07, export count and field checks, client replies after outside content, console hold list, judge answers, cached chain check, git); set grows to 191 cases | Done |
 | 15 Dec | Action plan, round 1 (from the deck audit): risk overview tab, audit report with a rule-to-guidance mapping, phone approval view, shadow mode, SCNet provider ready (stub-tested); discussion paper and bank count checked against primary sources; code review fixes (shadow mode keeps identity and scope blocks); 113 tests, red-team figures unchanged | Done |
+| 16 Dec | Deck v3 audit: property-test fixes (masking, invisible characters, Chinese numerals); slide 5 story as a demo scenario (`new_payee`, approve path); agent register mapped to discussion paper §8 to match slide 8; red-team report regenerated (outcomes unchanged; latency 0.17 / 0.44 ms); 142 tests | Done |
 | 20 Dec | Model: once the SCNet credit is approved, list models (free), check which support tool calling, run the agent and judge on SCNet | Waiting for credit approval; code ready |
 | 27 Dec | Held-out cases from someone who has not read the code; AgentDojo banking suite as a stretch goal | To do |
 | 3 Jan 2027 | **Proposal due**, with demo video and repo link | To do |

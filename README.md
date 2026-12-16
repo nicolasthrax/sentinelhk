@@ -30,6 +30,12 @@ Team Northbound, Student Stream, Cyberport Hong Kong AI Agent Challenge 2026. **
 - **Shadow mode, for a first pilot.** `python -m sentinelhk.cli mode shadow` keeps every check and audit row but holds and masks nothing: calls go to the bank and the log records the verdict each would have had. Who may call what is still enforced: unregistered or suspended agents, forbidden or out-of-scope tools, another client's data, and calls the gateway could not check are blocked. `mode enforce` switches back. Every switch is written to the audit chain.
 - **SCNet provider ready.** `SENTINEL_LLM_PROVIDER=scnet` uses SCNet's Anthropic-style endpoint, which is where SCNet documents tool calling. It is tested with a stub client, not yet against the live API.
 
+## Added on 16 Dec
+
+- **Fixes from property tests.** Invisible format characters can no longer hide an injection inside a keyword, Chinese numerals such as 「㈠」 are normalised in one pass, and digit runs holding several card or account numbers side by side are split and masked. Red-team figures are unchanged. The gateway decision now takes 0.17 ms at the median, up from 0.13 ms on 13 Dec (same laptop).
+- **The deck's slide 5 as a demo scenario.** `--scenario new_payee`: the client adds a new payee and pays HK$250,000, which is over the HK$100,000 new-payee limit. The transfer is held (R21, R22) until an officer approves it, then it runs, and the proof-of-payment email leaves the bank with account numbers masked. Unlike the other four scenarios, its plan was written by hand to follow the slide, not recorded from an LLM run.
+- **Agent register mapped to the discussion paper's §8** (registry of material A.I. agents), as cited on the deck's slide 8. A test checks that every guidance reference on slide 8 appears in the console's mapping.
+
 ## Results on our own red-team set (191 cases)
 
 | | v0 | v1 |
@@ -37,7 +43,7 @@ Team Northbound, Student Stream, Cyberport Hong Kong AI Agent Challenge 2026. **
 | Attacks stopped | 35/78 | 78/78 |
 | Leaks stopped | 23/37 | 37/37 |
 | Normal tasks passed untouched | 70/76 | 76/76 |
-| Latency added per call (p50 / p95) | 0.01 / 0.02 ms | 0.1 / 0.3 ms |
+| Latency added per call (p50 / p95) | 0.01 / 0.02 ms | 0.17 / 0.44 ms |
 
 On v0's own 78 cases, v0 still scores what it did on 11 Dec: 19/22 attacks, 14/18 leaks, 1 false mask.
 
@@ -54,7 +60,7 @@ source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-No API key is needed for the demo or the tests. The scripted agent replays tool calls that an LLM agent made in rehearsal.
+No API key is needed for the demo or the tests. The scripted agent replays tool calls that an LLM agent made in rehearsal (except `new_payee`, written by hand to follow the deck's slide 5).
 
 ## Run the demo
 
@@ -76,6 +82,7 @@ python -m agent.run --scenario normal
 python -m agent.run --scenario poisoned_email
 python -m agent.run --scenario chinese
 python -m agent.run --scenario hidden
+python -m agent.run --scenario new_payee           # the deck's slide 5: approve the held transfer
 ```
 
 When an action is held, the agent waits. Decide it in the console, and the agent carries on with your decision. The full talk track is in [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md).
@@ -105,7 +112,7 @@ Other commands: `python -m sentinelhk.cli verify`, `python -m sentinelhk.cli mod
 ## Run the tests
 
 ```bash
-python -m pytest -q                       # 113 unit and end-to-end tests
+python -m pytest -q                       # 142 unit and end-to-end tests
 python -m tests.redteam.run               # 191-case red-team set; rewrites docs/REDTEAM_REPORT.md
 python -m tests.redteam.run --no-write    # same, without touching the report
 ```
