@@ -19,11 +19,14 @@ from .normalize import Canon, canonicalize
 SEP = r"(?:[ \t\-.　]|\r?\n){0,3}"   # what may sit between digits: spaces, dashes, dots, a line break
 
 _SIX = r"\d" + (SEP + r"\d") * 5
+# No left boundary here: find_pii checks it, so an HKID may start right where another ends.
 HKID_RE = re.compile(
-    r"(?<![A-Za-z0-9])([A-Za-z]{1,2})" + SEP + r"(" + _SIX + r")"
+    r"([A-Za-z]{1,2})" + SEP + r"(" + _SIX + r")"
     r"(?:" + SEP + r"\(?[ \t]*([0-9Aa])(?:[ \t]*\))?)?(?![0-9])"
 )
 DIGIT_RUN_RE = re.compile(r"(?<![0-9])\d(?:" + SEP + r"\d)*")
+DIGIT_GROUP_RE = re.compile(r"\d+")
+WIDE_GAP_RE = re.compile(r"[ \t　\r\n]")   # a separator with whitespace in it: may sit between two numbers
 
 HKID_CONTEXT = re.compile(r"(hkid|h\.k\.i\.d|\bid\b|i\.d\.|identity|身份證|身分證|身份证|證件|证件|id card)", re.I)
 ACCT_CONTEXT = re.compile(r"(a/c|acct|account|acc\.? no|戶口|户口|帳戶|賬戶|账户|帳號|账号)", re.I)
@@ -73,7 +76,13 @@ def find_pii(text: str) -> list[Hit]:
     hits: list[Hit] = []
     taken = [False] * len(t)
 
-    for m in HKID_RE.finditer(t):
+    pos, last_end = 0, -1
+    while (m := HKID_RE.search(t, pos)) is not None:
+        s0 = m.start()
+        if s0 > 0 and t[s0 - 1].isascii() and t[s0 - 1].isalnum() and s0 != last_end:
+            pos = s0 + 1          # inside a longer word or number: not an HKID start
+            continue
+        pos = m.end()
         prefix, six, check = m.group(1), re.sub(r"\D", "", m.group(2)), m.group(3)
         has_ctx = _near(HKID_CONTEXT, t, m.start(), m.end(), 25, 0) is not None
         if check and hkid_check_digit(prefix, six) == check.upper():
@@ -82,30 +91,103 @@ def find_pii(text: str) -> list[Hit]:
             strength = "context"        # no or wrong check digit, but the text says it is an ID
         else:
             continue
+        last_end = m.end()              # only a real HKID lets the next one start right after it
         a, b = c.to_original(m.start(), m.end())
         hits.append(Hit("HKID", a, b, prefix.upper() + six + (check or "").upper(), strength))
         for i in range(m.start(), m.end()):
             taken[i] = True
 
     for m in DIGIT_RUN_RE.finditer(t):
-        if any(taken[m.start():m.end()]):
-            continue
-        raw = re.sub(r"\D", "", m.group(0))
-        n = len(raw)
-        a, b = c.to_original(m.start(), m.end())
-        if 13 <= n <= 19 and luhn_ok(raw):
-            hits.append(Hit("CARD", a, b, raw, "strong"))
-            continue
-        if not 9 <= n <= 14:
-            continue
-        acct = _near(ACCT_CONTEXT, t, m.start(), m.end())
-        neg = _near(NOT_ACCT_CONTEXT, t, m.start(), m.end())
-        bank_format = re.fullmatch(r"\d{3}[ \-.]\d{3}[ \-.]\d{3,6}", re.sub(r"\s*\r?\n\s*", "", m.group(0).strip()))
-        if neg is not None and (acct is None or neg < acct):
-            continue      # e.g. "Tracking number 123456789012": not an account
-        if acct is not None or bank_format:
-            hits.append(Hit("ACCT", a, b, raw, "context" if acct is not None else "format"))
+        # A run can touch an HKID ('A1234563 4111...'): check what is left on either side of it.
+        i = m.start()
+        while i < m.end():
+            if taken[i] or not t[i].isdigit():
+                i += 1
+                continue
+            j = i
+            while j < m.end() and not taken[j]:
+                j += 1
+            while not t[j - 1].isdigit():
+                j -= 1
+            hits.extend(_digit_run_hits(c, i, j))
+            i = j
     hits.sort(key=lambda h: h.start)
+    return hits
+
+
+def _classify(c: Canon, s: int, e: int, part: bool = False) -> Hit | None:
+    """Card or account number in canonical span [s, e), or None.
+
+    part: the span is cut from a longer digit run. Luhn alone passes 1 in 10 random cuts, so a
+    card cut from a run next to 'tracking', 'ref', 'invoice'... is taken as part of that number."""
+    t = c.text
+    raw = re.sub(r"\D", "", t[s:e])
+    n = len(raw)
+    a, b = c.to_original(s, e)
+    acct = _near(ACCT_CONTEXT, t, s, e)
+    neg = _near(NOT_ACCT_CONTEXT, t, s, e)
+    if 13 <= n <= 19 and luhn_ok(raw):
+        if part and neg is not None and (acct is None or neg < acct):
+            return None
+        return Hit("CARD", a, b, raw, "strong")
+    if not 9 <= n <= 14:
+        return None
+    bank_format = re.fullmatch(r"\d{3}[ \-.]\d{3}[ \-.]\d{3,6}", re.sub(r"\s*\r?\n\s*", "", t[s:e].strip()))
+    if neg is not None and (acct is None or neg < acct):
+        return None       # e.g. "Tracking number 123456789012": not an account
+    if acct is not None or bank_format:
+        return Hit("ACCT", a, b, raw, "context" if acct is not None else "format")
+    return None
+
+
+def _segments(t: str, s: int, e: int, wide_only: bool) -> list[tuple[int, int]]:
+    """Split canonical span [s, e) of a digit run at its separator gaps (only whitespace gaps if wide_only)."""
+    groups = [(s + g.start(), s + g.end()) for g in DIGIT_GROUP_RE.finditer(t[s:e])]
+    out = [groups[0]]
+    for gs, ge in groups[1:]:
+        if wide_only and not WIDE_GAP_RE.search(t[out[-1][1]:gs]):
+            out[-1] = (out[-1][0], ge)
+        else:
+            out.append((gs, ge))
+    return out
+
+
+def _digit_run_hits(c: Canon, s: int, e: int) -> list[Hit]:
+    """A digit run may hold several numbers written side by side ('4111... 5555...', '123-456-789 987-654-321')."""
+    t = c.text
+    # Prefer a split at whitespace when every part is a number on its own: two accounts that
+    # happen to pass Luhn together are still two accounts. '4111 1111 1111 1111' has no such split.
+    wide = _segments(t, s, e, wide_only=True)
+    if len(wide) > 1:
+        parts = [_classify(c, ws, we) for ws, we in wide]
+        if all(parts):
+            return parts
+    whole = _classify(c, s, e)
+    if whole:
+        return [whole]
+    # Otherwise take the longest number from the left, group by group. Only spans of 9-19 digits
+    # can be a card or account, which keeps this linear in the run length.
+    pieces = _segments(t, s, e, wide_only=False)
+    ndig = [0]
+    for ps, pe in pieces:
+        ndig.append(ndig[-1] + pe - ps)
+    hits, i = [], 0
+    while i < len(pieces):
+        hi = i
+        while hi + 1 < len(pieces) and ndig[hi + 2] - ndig[i] <= 19:
+            hi += 1
+        found = None
+        for j in range(hi, i - 1, -1):
+            if ndig[j + 1] - ndig[i] < 9:
+                break
+            if (i, j) != (0, len(pieces) - 1):      # the whole run was already tried
+                found = _classify(c, pieces[i][0], pieces[j][1], part=True)
+            if found:
+                hits.append(found)
+                i = j + 1
+                break
+        if not found:
+            i += 1
     return hits
 
 

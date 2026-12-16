@@ -313,7 +313,8 @@ class Gateway:
         if tool not in reg.get("tools", []) and tool != "check_approval":
             return d.add(C.BLOCK, "R04", "L1 rules", f"'{tool}' is outside {agent}'s approved scope")
         cid = args.get("client_id")
-        if cid and s.client_id and str(cid) != str(s.client_id):
+        # Presence, not truthiness: client_id 0 or False still names a client.
+        if cid not in (None, "") and s.client_id not in (None, "") and str(cid) != str(s.client_id):
             return d.add(C.BLOCK, "R05", "L1 rules",
                          f"Call targets client {cid}, but this session is for client {s.client_id}")
 

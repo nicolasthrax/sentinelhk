@@ -36,6 +36,23 @@ def is_tag_char(ch: str) -> bool:
     return 0xE0000 <= ord(ch) <= 0xE007F
 
 
+# Format characters that can render visibly (Arabic number signs and similar): keep them.
+_VISIBLE_CF = {chr(c) for c in (*range(0x0600, 0x0606), 0x06DD, 0x070F, 0x0890, 0x0891, 0x08E2,
+                                0x110BD, 0x110CD)}
+
+
+def is_invisible(ch: str) -> bool:
+    """Characters that render as nothing: zero-width, bidi marks, joiners, variation selectors."""
+    if ch in ZERO_WIDTH or is_tag_char(ch):
+        return True
+    o = ord(ch)
+    if o == 0x034F or 0x180B <= o <= 0x180F or 0xFE00 <= o <= 0xFE0F or 0xE0100 <= o <= 0xE01EF:
+        return True
+    if o in (0x115F, 0x1160, 0x3164, 0xFFA0, 0x2800):     # Hangul fillers, braille blank: letters that show nothing
+        return True
+    return unicodedata.category(ch) == "Cf" and ch not in _VISIBLE_CF
+
+
 def has_tag_chars(s: str) -> bool:
     return any(is_tag_char(c) for c in s)
 
@@ -59,12 +76,11 @@ class Canon:
 def canonicalize(s: str) -> Canon:
     chars, spans = [], []
     for i, ch in enumerate(s):
-        if ch in ZERO_WIDTH or is_tag_char(ch):
+        if is_invisible(ch):
             continue
-        n = unicodedata.normalize("NFKC", ch)
-        n = ZH_DIGITS.get(n, n)
-        for c in n:
-            chars.append(c)
+        # Map numerals per character: NFKC can expand one character into several ('㈠' -> '(一)').
+        for c in unicodedata.normalize("NFKC", ch):
+            chars.append(ZH_DIGITS.get(c, c))
             spans.append((i, i + 1))
     text = "".join(chars)
     # Replace spelled-out digits word by word, keeping the span map.
