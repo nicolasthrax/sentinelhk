@@ -41,7 +41,41 @@ CREATE TABLE IF NOT EXISTS holds (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   ts REAL, session_id TEXT, audit_id INTEGER, agent TEXT, tool TEXT,
   args_masked TEXT, args_real TEXT, reasons TEXT, evidence TEXT,
-  status TEXT DEFAULT 'pending', officer TEXT, note TEXT, decided_ts REAL);
+  status TEXT DEFAULT 'pending', officer TEXT, note TEXT, decided_ts REAL,
+  exec_status TEXT, exec_ref TEXT, exec_detail TEXT, exec_ts REAL);
+CREATE TABLE IF NOT EXISTS confirmations (
+  run_id TEXT PRIMARY KEY,
+  ts REAL NOT NULL,
+  session_id TEXT,
+  scenario TEXT,
+  customer_id TEXT,
+  customer_name TEXT,
+  operation TEXT,
+  beneficiary TEXT,
+  account_masked TEXT,
+  amount_minor INTEGER,
+  currency TEXT,
+  source_info TEXT,
+  status TEXT NOT NULL,
+  confirmed_ts REAL,
+  hold_id INTEGER,
+  note TEXT);
+CREATE TABLE IF NOT EXISTS transactions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ts REAL NOT NULL,
+  session_id TEXT,
+  audit_id INTEGER,
+  hold_id INTEGER,
+  agent TEXT,
+  tool TEXT,
+  payee TEXT,
+  amount REAL,
+  currency TEXT DEFAULT 'HKD',
+  args_masked TEXT,
+  verdict TEXT,
+  exec_status TEXT NOT NULL,
+  bank_ref TEXT,
+  detail TEXT);
 CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, ts REAL, data TEXT);
 CREATE TABLE IF NOT EXISTS agents (name TEXT PRIMARY KEY, data TEXT, status TEXT);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT);
@@ -76,6 +110,13 @@ def read_anchor() -> dict | None:
         return None
 
 
+def _migrate(con: sqlite3.Connection):
+    cols = {r["name"] for r in con.execute("PRAGMA table_info(holds)")}
+    for col, typ in (("exec_status", "TEXT"), ("exec_ref", "TEXT"), ("exec_detail", "TEXT"), ("exec_ts", "REAL")):
+        if col not in cols:
+            con.execute(f"ALTER TABLE holds ADD COLUMN {col} {typ}")
+
+
 @contextmanager
 def connect():
     p = db_path()
@@ -84,6 +125,7 @@ def connect():
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA journal_mode=WAL")
     con.executescript(SCHEMA)
+    _migrate(con)
     try:
         yield con
     finally:
@@ -249,11 +291,16 @@ def overview(now: datetime | None = None, hours: int = 24, recent: int = 8) -> d
             if 0 <= i < hours:
                 buckets[i][r["verdict"]] += 1
     reg = registry()
+    decided_counts = count_holds_by_status()
     return {"now": now.isoformat(timespec="seconds"),
             "agents_live": sum(1 for a in reg.values() if a.get("status") == "active"), "agents_total": len(reg),
             "today": dict(today, total=sum(today.values())), "shadow_today": shadow_today,
             "shadow_blocked_today": shadow_blocked,
-            "awaiting": count_holds("pending"), "hours": buckets, "recent": events, "mode": get_mode()}
+            "awaiting": decided_counts.get("pending", 0),
+            "decided_total": decided_counts.get("approved", 0) + decided_counts.get("executed", 0) + decided_counts.get("rejected", 0),
+            "approved_total": decided_counts.get("approved", 0) + decided_counts.get("executed", 0),
+            "rejected_total": decided_counts.get("rejected", 0),
+            "hours": buckets, "recent": events, "mode": get_mode()}
 
 
 # --- gateway mode: enforce (default) or shadow (flag only: nothing held or masked; identity and scope rules still block) ---
@@ -325,6 +372,11 @@ def count_holds(status: str) -> int:
         return con.execute("SELECT COUNT(*) FROM holds WHERE status = ?", (status,)).fetchone()[0]
 
 
+def count_holds_by_status() -> dict[str, int]:
+    with connect() as con:
+        return {r[0]: r[1] for r in con.execute("SELECT status, COUNT(*) FROM holds GROUP BY status")}
+
+
 def _hold(r: dict) -> dict:
     for k in ("args_masked", "reasons", "evidence"):
         r[k] = json.loads(r[k] or "null")
@@ -362,6 +414,146 @@ def claim_hold(hid: int, session_id: str) -> bool:
         cur = con.execute("UPDATE holds SET status='executed' WHERE id=? AND session_id=? AND status='approved'",
                           (hid, session_id))
         return cur.rowcount == 1
+
+
+def record_hold_execution(hid: int, exec_status: str, exec_ref: str = "", exec_detail: str = "") -> dict | None:
+    """Record the actual downstream mock-bank execution outcome separately from officer approval."""
+    with connect() as con:
+        con.execute(
+            "UPDATE holds SET exec_status=?, exec_ref=?, exec_detail=?, exec_ts=? WHERE id=?",
+            (exec_status, exec_ref or "", (exec_detail or "")[:400], time.time(), hid),
+        )
+    h = get_hold(hid)
+    if h:
+        a = h.get("args_masked") or {}
+        record_transaction(
+            session_id=h.get("session_id"),
+            audit_id=h.get("audit_id"),
+            hold_id=hid,
+            agent=h.get("agent") or "",
+            tool=h.get("tool") or "",
+            payee=str(a.get("payee") or a.get("to") or ""),
+            amount=float(a["amount"]) if isinstance(a.get("amount"), (int, float)) else None,
+            args_masked=a,
+            verdict="EXECUTED" if exec_status == "SUCCESS" else "EXEC_FAILED",
+            exec_status=exec_status,
+            bank_ref=exec_ref or "",
+            detail=exec_detail or "",
+        )
+    return h
+
+
+# --- structured mock-bank transaction outcomes (for both direct ALLOW and held executions) ---
+def record_transaction(
+    *,
+    session_id: str | None,
+    audit_id: int | None,
+    hold_id: int | None = None,
+    agent: str = "",
+    tool: str = "",
+    payee: str = "",
+    amount: float | None = None,
+    currency: str = "HKD",
+    args_masked: dict | None = None,
+    verdict: str = "",
+    exec_status: str = "UNKNOWN",
+    bank_ref: str = "",
+    detail: str = "",
+) -> int:
+    with connect() as con:
+        cur = con.execute(
+            """INSERT INTO transactions (
+               ts, session_id, audit_id, hold_id, agent, tool, payee, amount, currency,
+               args_masked, verdict, exec_status, bank_ref, detail
+            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (
+                time.time(), session_id, audit_id, hold_id, agent, tool, payee, amount, currency,
+                json.dumps(args_masked or {}, ensure_ascii=False), verdict, exec_status,
+                bank_ref or "", (detail or "")[:400],
+            ),
+        )
+        return cur.lastrowid
+
+
+def list_transactions(session_id: str | None = None, limit: int = 50) -> list[dict]:
+    q, params = "SELECT * FROM transactions", []
+    if session_id:
+        q += " WHERE session_id = ?"
+        params.append(session_id)
+    q += " ORDER BY id DESC"
+    if limit is not None:
+        q += f" LIMIT {int(limit)}"
+    with connect() as con:
+        rows = [dict(r) for r in con.execute(q, params)]
+    for r in rows:
+        r["args_masked"] = json.loads(r.get("args_masked") or "{}")
+    return rows
+
+
+# --- customer confirmations (server-side; distinct from officer approval and bank execution) ---
+def save_confirmation(
+    *,
+    run_id: str,
+    session_id: str | None,
+    scenario: str,
+    customer_id: str,
+    customer_name: str,
+    operation: str,
+    beneficiary: str,
+    account_masked: str,
+    amount_minor: int,
+    currency: str,
+    source_info: str,
+    status: str,
+    confirmed_ts: float | None = None,
+    hold_id: int | None = None,
+    note: str = "",
+) -> dict:
+    with connect() as con:
+        con.execute(
+            """INSERT OR REPLACE INTO confirmations (
+               run_id, ts, session_id, scenario, customer_id, customer_name, operation,
+               beneficiary, account_masked, amount_minor, currency, source_info,
+               status, confirmed_ts, hold_id, note
+            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (run_id, time.time(), session_id, scenario, customer_id, customer_name, operation,
+             beneficiary, account_masked, int(amount_minor), currency, source_info,
+             status, confirmed_ts, hold_id, note),
+        )
+    return get_confirmation(run_id)
+
+
+def update_confirmation(run_id: str, **fields) -> dict | None:
+    allowed = {"session_id", "status", "confirmed_ts", "hold_id", "note"}
+    updates = {k: v for k, v in fields.items() if k in allowed}
+    if not updates:
+        return get_confirmation(run_id)
+    cols = ", ".join(f"{k}=?" for k in updates)
+    with connect() as con:
+        con.execute(f"UPDATE confirmations SET {cols} WHERE run_id=?", list(updates.values()) + [run_id])
+    return get_confirmation(run_id)
+
+
+def get_confirmation(run_id: str) -> dict | None:
+    with connect() as con:
+        r = con.execute("SELECT * FROM confirmations WHERE run_id = ?", (run_id,)).fetchone()
+    return dict(r) if r else None
+
+
+def get_confirmation_for_session(session_id: str) -> dict | None:
+    if not session_id:
+        return None
+    with connect() as con:
+        r = con.execute("SELECT * FROM confirmations WHERE session_id = ? ORDER BY ts DESC LIMIT 1", (session_id,)).fetchone()
+    return dict(r) if r else None
+
+
+def get_confirmation_for_hold(hold_id: int, session_id: str | None = None) -> dict | None:
+    with connect() as con:
+        r = con.execute("SELECT * FROM confirmations WHERE hold_id = ? ORDER BY ts DESC LIMIT 1", (hold_id,)).fetchone()
+        if not r and session_id:
+            r = con.execute("SELECT * FROM confirmations WHERE session_id = ? ORDER BY ts DESC LIMIT 1", (session_id,)).fetchone()
+    return dict(r) if r else None
 
 
 # --- sessions ---------------------------------------------------------------------------

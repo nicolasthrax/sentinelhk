@@ -25,6 +25,7 @@ content is stored tokenised, as in enforce mode.
 from __future__ import annotations
 
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -38,7 +39,7 @@ from mcp.server.stdio import stdio_server
 from . import config as C
 from . import store
 from .engine import Gateway
-from .llm import Judge, model_name, provider
+from .llm import Judge, judge_enabled
 from .pii import Vault, mask_text
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -65,7 +66,7 @@ def _session_id() -> str:
 
 
 def _gateway() -> Gateway:
-    return Gateway(registry=store.registry(), judge=Judge() if provider() != "off" else None)
+    return Gateway(registry=store.registry(), judge=Judge() if judge_enabled() else None)
 
 
 async def list_tools(ctx: ServerRequestContext, params) -> T.ListToolsResult:
@@ -164,6 +165,23 @@ async def call_tool(ctx: ServerRequestContext, params: T.CallToolRequestParams) 
 
         if d.verdict != C.HOLD:
             result = await _forward(session, tool, d.args_out)
+            if tool in ("transfer", "add_payee", "email_statement", "send_email"):
+                exec_status, exec_ref, exec_detail = _classify_execution(tool, result)
+                a = d.args_logged or {}
+                store.record_transaction(
+                    session_id=sid,
+                    audit_id=audit_id,
+                    hold_id=None,
+                    agent=session.agent,
+                    tool=tool,
+                    payee=str(a.get("payee") or a.get("to") or ""),
+                    amount=float(a["amount"]) if isinstance(a.get("amount"), (int, float)) else None,
+                    args_masked=a,
+                    verdict=d.verdict,
+                    exec_status=exec_status,
+                    bank_ref=exec_ref,
+                    detail=exec_detail,
+                )
             store.save_session(session)
             if d.verdict == C.MASK:
                 return _prefix(result, "[SentinelHK masked personal data in this message before it left the bank] ")
@@ -206,11 +224,32 @@ def _mark_rejected(session, hid: int):
     store.save_session(session)
 
 
+_BANK_REF_RE = re.compile(r"\bReference\s+([A-Z]{2}\d+)\b")
+
+
+def _classify_execution(tool: str, result: T.CallToolResult) -> tuple[str, str, str]:
+    """Inspect the actual mock-bank tool response rather than assuming approval means execution succeeded."""
+    text = "\n".join(b.text for b in result.content if isinstance(b, T.TextContent)).strip()
+    low = text.lower()
+    if result.is_error or "transfer failed" in low or low.startswith("error:") or "failed:" in low:
+        return "FAILED", "", text
+    m = _BANK_REF_RE.search(text)
+    ref = m.group(1) if m else ""
+    if tool == "transfer":
+        if ref or "completed" in low:
+            return "SUCCESS", ref, text
+        return "UNKNOWN", ref, text
+    if text:
+        return "SUCCESS", ref, text
+    return "UNKNOWN", ref, text
+
+
 async def _execute_hold(session, hid: int, note: str) -> T.CallToolResult:
     """Carry out an approved hold exactly once, and only if its agent is still allowed to act."""
     h = store.get_hold(hid)
     reg = store.registry().get(h["agent"])
     if reg is None or reg.get("status") != "active":
+        store.record_hold_execution(hid, "NOT EXECUTED", "", f"Agent '{h['agent']}' is suspended (kill switch)")
         store.append_audit(session_id=session.id, agent=h["agent"], tool=h["tool"], verdict=C.BLOCK,
                            reasons=[{"rule": "R02", "layer": "L1 rules",
                                      "text": f"Hold #{hid} was approved, but agent '{h['agent']}' is suspended (kill switch)"}],
@@ -219,11 +258,28 @@ async def _execute_hold(session, hid: int, note: str) -> T.CallToolResult:
                            error=True)
     if not store.claim_hold(hid, session.id):
         return text_result(f"Hold #{hid} was approved and has already been carried out.")
-    result = await _forward(session, h["tool"], store.hold_real_args(hid))
-    store.append_audit(session_id=session.id, agent=h["agent"], tool=h["tool"], verdict="EXECUTED",
-                       reasons=[{"rule": "EXEC", "layer": "human review", "text": f"Approved hold #{hid} carried out"}],
+    try:
+        result = await _forward(session, h["tool"], store.hold_real_args(hid))
+    except Exception as exc:
+        store.record_hold_execution(hid, "FAILED", "", f"Downstream bank error: {type(exc).__name__}")
+        store.append_audit(session_id=session.id, agent=h["agent"], tool=h["tool"], verdict="EXEC_FAILED",
+                           reasons=[{"rule": "EXEC", "layer": "human review",
+                                     "text": f"Approved hold #{hid} failed during bank execution: {type(exc).__name__}"}],
+                           args=h["args_masked"], actor="gateway-exec")
+        store.save_session(session)
+        return text_result(f"SentinelHK: Hold #{hid} was approved, but downstream bank execution failed ({type(exc).__name__}).", error=True)
+    exec_status, exec_ref, exec_detail = _classify_execution(h["tool"], result)
+    store.record_hold_execution(hid, exec_status, exec_ref, exec_detail)
+    verdict = "EXECUTED" if exec_status == "SUCCESS" else "EXEC_FAILED"
+    reason_text = (f"Approved hold #{hid} executed ({exec_ref})" if exec_status == "SUCCESS" and exec_ref
+                   else f"Approved hold #{hid} executed" if exec_status == "SUCCESS"
+                   else f"Approved hold #{hid} bank execution {exec_status}: {exec_detail[:180]}")
+    store.append_audit(session_id=session.id, agent=h["agent"], tool=h["tool"], verdict=verdict,
+                       reasons=[{"rule": "EXEC", "layer": "human review", "text": reason_text}],
                        args=h["args_masked"], actor="gateway-exec")
     store.save_session(session)
+    if exec_status == "FAILED":
+        return text_result(f"[SentinelHK: held as #{hid}, approved by a bank officer, but bank execution failed] {exec_detail}", error=True)
     return _prefix(result, note)
 
 

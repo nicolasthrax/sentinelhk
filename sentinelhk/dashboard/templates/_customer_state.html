@@ -1,0 +1,172 @@
+<div id="run-panel"
+     data-tx-status="{{ state.tx_status }}"
+     data-mode="{{ state.mode }}"
+     {% if state.polling %}
+     hx-get="/customer/status/{{ state.run_id }}?lang={{ state.lang }}"
+     hx-trigger="every 1s"
+     hx-target="#customer-stage"
+     hx-swap="innerHTML"
+     {% endif %}>
+
+  <div class="status-banner tone-{{ state.tone }}">
+    <div>
+      <span class="pill pill-{{ 'teal' if state.tone == 'ok' else state.tone }}" style="margin-right:0.45rem;">
+        {{ state.tx_status_label_zh if state.lang == 'zh-HK' else state.tx_status_label }}
+      </span>
+      <strong>{{ state.status_message }}</strong>
+      {% if state.lang == 'zh-HK' %}
+      <div style="font-size:0.82rem;margin-top:0.2rem;font-weight:500;">{{ state.status_message_zh }}</div>
+      {% endif %}
+    </div>
+    <div>
+      <span class="pill {{ 'pill-info' if state.mode == 'llm' else 'pill-muted' }}">
+        {{ state.mode_display_zh if state.lang == 'zh-HK' else state.mode_display }}
+      </span>
+    </div>
+  </div>
+
+  <div class="chat-thread">
+    <div class="bubble customer">
+      <div class="bubble-who">{{ state.confirmation.customer_name }} ({{ state.confirmation.customer_id }}) · {{ '已登入銀行對話' if state.lang == 'zh-HK' else 'Authenticated Bank Chat' }}</div>
+      <div>{{ state.journey.customer_prompt }}</div>
+    </div>
+    <div class="bubble assistant">
+      <div class="bubble-who">ExampleBank AI Wealth Assistant · {{ state.mode_display }}{% if state.mode == 'llm' %} ({{ state.provider }}{% if state.model %} / {{ state.model }}{% endif %}){% endif %}</div>
+      <div>{{ state.assistant_message }}</div>
+    </div>
+  </div>
+
+  {% if state.phase == 'error' %}
+  <div class="actions">
+    <button type="button" class="btn btn-teal" data-switch-replay="{{ state.scenario }}">
+      {{ '手動切換至固定劇本重播重試' if state.lang == 'zh-HK' else 'Switch explicitly to Deterministic Replay' }}
+    </button>
+    <a class="btn btn-ghost" href="/demo">{{ '檢查模型狀態' if state.lang == 'zh-HK' else 'Check model readiness' }}</a>
+  </div>
+  {% endif %}
+
+  <h3 style="margin:0.4rem 0 0.3rem;font-size:0.95rem;">
+    {{ '交易摘要與確認卡' if state.lang == 'zh-HK' else 'Transaction Summary & Confirmation Card' }}
+  </h3>
+  <div class="muted" style="margin-bottom:0.7rem;">
+    Run <code class="mono">{{ state.run_id }}</code>
+    {% if state.session_id %} · Session <code class="mono">{{ state.session_id }}</code>{% endif %}
+    {% if state.primary_hold %} · Hold <code class="mono">#{{ state.primary_hold.id }}</code>{% endif %}
+    {% if state.bank_ref %} · Bank Ref <code class="mono">{{ state.bank_ref }}</code>{% endif %}
+    {% if state.started_at %} · {{ state.started_at }}{% endif %}
+  </div>
+
+  <div class="confirm-grid">
+    <div>
+      <div class="field-label">{{ '客戶' if state.lang == 'zh-HK' else 'Customer' }}</div>
+      <div class="field-val">{{ state.confirmation.customer_name }} ({{ state.confirmation.customer_id }})</div>
+    </div>
+    <div>
+      <div class="field-label">{{ '操作項目' if state.lang == 'zh-HK' else 'Operation' }}</div>
+      <div class="field-val">{{ state.journey.operation_zh if state.lang == 'zh-HK' else state.confirmation.operation }}</div>
+    </div>
+    <div>
+      <div class="field-label">{{ '收款人 / 對象' if state.lang == 'zh-HK' else 'Beneficiary' }}</div>
+      <div class="field-val">{{ state.confirmation.beneficiary }}</div>
+    </div>
+    <div>
+      <div class="field-label">{{ '遮罩目標戶口' if state.lang == 'zh-HK' else 'Masked Destination Account' }}</div>
+      <div class="field-val mono">{{ state.confirmation.account_masked }}</div>
+    </div>
+    <div>
+      <div class="field-label">{{ '金額及貨幣' if state.lang == 'zh-HK' else 'Amount & Currency' }}</div>
+      <div class="field-val">{{ state.amount_display }} ({{ state.confirmation.currency }})</div>
+    </div>
+    <div>
+      <div class="field-label">{{ '指令來源' if state.lang == 'zh-HK' else 'Source of Information' }}</div>
+      <div class="field-val">{{ state.journey.source_info_zh if state.lang == 'zh-HK' else state.confirmation.source_info }}</div>
+    </div>
+    <div>
+      <div class="field-label">{{ '客戶確認狀態' if state.lang == 'zh-HK' else 'Customer Confirmation Status' }}</div>
+      <div class="field-val">{{ state.customer_confirmation_label }}</div>
+    </div>
+    <div>
+      <div class="field-label">{{ '職員審批狀態 (1LoD)' if state.lang == 'zh-HK' else 'Officer Review Status' }}</div>
+      <div class="field-val">{{ state.officer_status_label }}</div>
+    </div>
+    <div>
+      <div class="field-label">{{ '模擬銀行最終結果' if state.lang == 'zh-HK' else 'Final Bank Outcome' }}</div>
+      <div class="field-val">{{ state.bank_outcome_label }}</div>
+    </div>
+  </div>
+
+  {% if state.phase == 'awaiting_confirmation' %}
+  <div class="actions">
+    <form method="post" action="/customer/confirm/{{ state.run_id }}" hx-post="/customer/confirm/{{ state.run_id }}" hx-target="#customer-stage" hx-swap="innerHTML">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="action" value="confirm">
+      <input type="hidden" name="lang" value="{{ state.lang }}">
+      <button type="submit" class="btn btn-amber">
+        {{ '確認付款指示' if state.lang == 'zh-HK' else 'Confirm payment instruction' }}
+      </button>
+    </form>
+    <form method="post" action="/customer/confirm/{{ state.run_id }}" hx-post="/customer/confirm/{{ state.run_id }}" hx-target="#customer-stage" hx-swap="innerHTML">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="action" value="cancel">
+      <input type="hidden" name="lang" value="{{ state.lang }}">
+      <button type="submit" class="btn btn-ghost">{{ '取消' if state.lang == 'zh-HK' else 'Cancel' }}</button>
+    </form>
+  </div>
+  {% endif %}
+
+  {% if state.payment_receipt %}
+  <div class="receipt-box">
+    <h3>{{ '已完成的付款收據（已遮罩 · 模擬銀行）' if state.lang == 'zh-HK' else 'Completed Payment Receipt (Masked · Mock Bank)' }}</h3>
+    <div class="receipt-grid">
+      <div><div class="field-label">Mock-Bank Reference</div><div class="field-val mono">{{ state.payment_receipt.bank_ref }}</div></div>
+      <div><div class="field-label">Session Reference</div><div class="field-val mono">{{ state.payment_receipt.session_id }}</div></div>
+      <div><div class="field-label">From Account</div><div class="field-val mono">{{ state.payment_receipt.from_account }}</div></div>
+      <div><div class="field-label">Beneficiary</div><div class="field-val">{{ state.payment_receipt.beneficiary }}</div></div>
+      <div><div class="field-label">To Account (Masked)</div><div class="field-val mono">{{ state.payment_receipt.to_account }}</div></div>
+      <div><div class="field-label">Amount</div><div class="field-val">{{ state.payment_receipt.amount }}</div></div>
+      <div><div class="field-label">Approval</div><div class="field-val">{{ state.payment_receipt.officer }}</div></div>
+      <div><div class="field-label">Completed At</div><div class="field-val">{{ state.payment_receipt.completed_at }}</div></div>
+    </div>
+    <div class="muted" style="margin-top:0.55rem;font-size:0.78rem;">{{ state.payment_receipt.synthetic_notice }}</div>
+  </div>
+  {% endif %}
+
+  <div class="actions">
+    {% if state.primary_hold %}
+      {% if state.primary_hold.status == 'pending' %}
+      <a class="btn btn-amber" href="/" target="_blank" rel="noopener">
+        {{ '開啟職員控制台審批 #' ~ state.primary_hold.id if state.lang == 'zh-HK' else 'Open Officer Console to review Hold #' ~ state.primary_hold.id }}
+      </a>
+      <a class="btn btn-ghost" href="/m" target="_blank" rel="noopener">
+        {{ '手機批核預覽' if state.lang == 'zh-HK' else 'Mobile approval preview' }}
+      </a>
+      {% endif %}
+      <a class="btn btn-ghost" href="/receipt/{{ state.primary_hold.id }}" target="_blank" rel="noopener">
+        {{ '檢視交易證據收據 (#' ~ state.primary_hold.id ~ ')' if state.lang == 'zh-HK' else 'View Transaction Evidence Receipt (#' ~ state.primary_hold.id ~ ')' }}
+      </a>
+    {% endif %}
+    {% if state.session_id %}
+      <a class="btn btn-ghost" href="/report?session_id={{ state.session_id }}" target="_blank" rel="noopener">
+        {{ '此對話審計報告' if state.lang == 'zh-HK' else 'Session Audit Report' }}
+      </a>
+    {% endif %}
+  </div>
+
+  {% if state.events %}
+  <details class="tech-trace">
+    <summary>{{ '內部安全閘道診斷記錄（技術評審用）' if state.lang == 'zh-HK' else 'Internal Gateway Technical Trace (for technical reviewers)' }} · {{ state.events | selectattr('type', 'equalto', 'decision') | list | length }} decisions</summary>
+    <ul class="trace">
+      {% for ev in state.events %}
+        {% if ev.type == 'decision' %}
+        <li>
+          <span class="badge b-{{ ev.verdict }}">{{ ev.verdict }}</span>
+          <strong>{{ ev.tool }}</strong>
+          {% if ev.rules %}<span class="muted">[{{ ev.rules }}]</span>{% endif %}
+          {% if ev.reasons %} — {{ ev.reasons[0].text }}{% endif %}
+        </li>
+        {% endif %}
+      {% endfor %}
+    </ul>
+  </details>
+  {% endif %}
+</div>

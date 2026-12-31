@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="{{ 'zh-Hant-HK' if lang == 'zh-HK' else 'en' }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SentinelHK — Competition Demo Centre</title>
+  <style>
+    :root {
+      --navy: #0B1B34;
+      --navy-soft: #142C52;
+      --teal: #0F7A5A;
+      --teal-bg: #ECFDF5;
+      --amber: #A85A00;
+      --amber-bg: #FFF9EB;
+      --danger: #B42318;
+      --danger-bg: #FEF3F2;
+      --info: #175CD3;
+      --info-bg: #EFF8FF;
+      --ink: #0B1B34;
+      --muted: #52637A;
+      --border: #D9E2EC;
+      --bg: #F5F7FA;
+      --sheet: #FFFFFF;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font: 14px/1.55 "Hanken Grotesk", "Noto Sans TC", "PingFang HK", "Microsoft JhengHei", system-ui, -apple-system, sans-serif;
+      font-variant-numeric: tabular-nums;
+    }
+    header {
+      background: var(--navy);
+      color: #fff;
+      border-bottom: 3px solid var(--teal);
+      padding: 1rem 1.5rem;
+    }
+    .header-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+      flex-wrap: wrap;
+    }
+    header h1 { margin: 0; font-size: 1.18rem; font-weight: 600; }
+    header .sub { font-size: 0.8rem; color: #CBD5E1; margin-top: 0.12rem; }
+    .lang-switch {
+      display: inline-flex;
+      border: 1px solid rgba(255,255,255,0.25);
+      border-radius: 5px;
+      overflow: hidden;
+      font-size: 0.76rem;
+    }
+    .lang-switch a { padding: 0.22rem 0.55rem; color: #CBD5E1; text-decoration: none; }
+    .lang-switch a.active { background: #fff; color: var(--navy); font-weight: 600; }
+
+    main { max-width: 1120px; margin: 1.5rem auto 3rem; padding: 0 1.25rem; display: grid; gap: 1.25rem; }
+    .panel { background: var(--sheet); border: 1px solid var(--border); border-radius: 10px; padding: 1.2rem 1.35rem; }
+    .panel h2 { margin: 0 0 0.45rem; font-size: 1rem; color: var(--navy); }
+    .muted { color: var(--muted); font-size: 0.85rem; }
+    .mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 0.8rem; }
+
+    .status-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 0.85rem; margin-top: 0.75rem; }
+    .stat-box { background: #F8FAFC; border: 1px solid var(--border); border-radius: 8px; padding: 0.85rem 0.95rem; }
+    .stat-k { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+    .stat-v { font-size: 0.96rem; font-weight: 600; margin-top: 0.2rem; color: var(--navy); overflow-wrap: anywhere; }
+    .stat-sub { font-size: 0.77rem; color: var(--muted); margin-top: 0.15rem; overflow-wrap: anywhere; }
+
+    .pill { display: inline-block; padding: 0.1rem 0.48rem; border-radius: 4px; font-size: 0.74rem; font-weight: 700; }
+    .p-ok { background: var(--teal-bg); color: var(--teal); }
+    .p-warn { background: var(--amber-bg); color: var(--amber); }
+    .p-danger { background: var(--danger-bg); color: var(--danger); }
+    .p-info { background: var(--info-bg); color: var(--info); }
+    .p-muted { background: #EEF2F7; color: var(--muted); }
+
+    .launch-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 0.9rem; margin-top: 0.75rem; }
+    .launch-card {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem 1.05rem;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 0.75rem;
+      background: #fff;
+    }
+    .launch-card h3 { margin: 0 0 0.25rem; font-size: 0.94rem; color: var(--navy); }
+    .launch-card p { margin: 0; font-size: 0.82rem; color: var(--muted); }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      padding: 0.48rem 0.9rem;
+      border-radius: 6px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      text-decoration: none;
+      border: 1px solid transparent;
+      cursor: pointer;
+    }
+    .btn-primary { background: var(--navy); color: #fff; }
+    .btn-primary:hover { background: var(--navy-soft); }
+    .btn-teal { background: var(--teal); color: #fff; }
+    .btn-teal:hover { background: #0C654A; }
+    .btn-ghost { background: #fff; color: var(--navy); border-color: var(--border); }
+    .btn-ghost:hover { background: #F2F4F7; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; margin-top: 0.65rem; }
+    th, td { text-align: left; padding: 0.6rem 0.65rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { font-size: 0.76rem; color: var(--muted); background: #F8FAFC; text-transform: uppercase; letter-spacing: 0.03em; }
+    tr.featured td { background: #F8FAFD; }
+
+    pre.cmd {
+      background: #0B1B34;
+      color: #E2E8F0;
+      padding: 0.85rem 1rem;
+      border-radius: 8px;
+      overflow-x: auto;
+      font-size: 0.8rem;
+      margin: 0.5rem 0 0;
+    }
+    footer {
+      max-width: 1120px;
+      margin: 0 auto 2rem;
+      padding: 0 1.25rem;
+      font-size: 0.78rem;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <div>
+        <h1>SentinelHK · {{ '比賽示範中心' if lang == 'zh-HK' else 'Competition Demo Centre' }}</h1>
+        <div class="sub">Team Northbound (OC-SS-1075) · Cyberport Hong Kong AI Agents Challenge 2026/2027 · Synthetic Prototype</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:0.75rem;flex-wrap:wrap;">
+        <span class="pill p-ok">v{{ version }}</span>
+        <span class="lang-switch">
+          <a href="/demo?lang=en" class="{{ 'active' if lang != 'zh-HK' else '' }}">EN</a>
+          <a href="/demo?lang=zh-HK" class="{{ 'active' if lang == 'zh-HK' else '' }}">繁體中文</a>
+        </span>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <section class="panel">
+      <h2>{{ '系統就緒狀態（即時讀取本地後端）' if lang == 'zh-HK' else 'Application Readiness & Current Mode' }}</h2>
+      <div class="muted">
+        "SentinelHK enables banks to deploy AI agents while retaining control over financial actions, customer data, human approval and compliance evidence."
+      </div>
+      <div class="status-grid">
+        <div class="stat-box">
+          <div class="stat-k">Application Readiness</div>
+          <div class="stat-v"><span class="pill p-ok">READY</span> Local FastAPI + SQLite</div>
+          <div class="stat-sub mono">DB: {{ db_path }} (local path hidden)</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-k">Gateway Enforcement Mode</div>
+          <div class="stat-v">
+            <span class="pill {{ 'p-ok' if gateway_mode == 'enforce' else 'p-warn' }}">{{ gateway_mode | upper }}</span>
+          </div>
+          <div class="stat-sub">{{ 'Holds, blocks, and PII masking active.' if gateway_mode == 'enforce' else 'Flag-only shadow pilot mode.' }}</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-k">Agent Model Mode</div>
+          <div class="stat-v">
+            <span class="pill {{ 'p-info' if model_readiness.ready else 'p-muted' }}">{{ model_readiness.mode_label }}</span>
+          </div>
+          <div class="stat-sub">{{ model_readiness.status_label }}</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-k">Audit Chain &amp; Queue</div>
+          <div class="stat-v">
+            <span class="pill {{ 'p-ok' if chain.ok else 'p-danger' }}">{{ 'INTACT' if chain.ok else 'BROKEN' }}</span>
+            · {{ chain.rows }} rows · {{ pending }} pending
+          </div>
+          <div class="stat-sub">
+            Reviewer: {% if user %}{{ user.display_role }} ({{ user.username }}){% else %}Not signed in (<a href="/login">sign in</a>){% endif %}
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>{{ '一鍵開啟示範介面' if lang == 'zh-HK' else 'Open Demonstration Views' }}</h2>
+      <div class="muted">{{ '無需重複輸入終端指令，直接於瀏覽器分頁展示端到端銀行流程。' if lang == 'zh-HK' else 'Present the complete customer-to-officer-to-audit workflow directly in the browser.' }}</div>
+      <div class="launch-grid">
+        <div class="launch-card">
+          <div>
+            <h3>1. Customer Banking Assistant</h3>
+            <p>ExampleBank AI Wealth Assistant for synthetic customer Chan Tai Man, with all 5 scenarios, confirmation card, and masked receipt.</p>
+          </div>
+          <div><a class="btn btn-teal" href="/customer" target="_blank" rel="noopener">Open Customer Assistant &rarr;</a></div>
+        </div>
+        <div class="launch-card">
+          <div>
+            <h3>2. Officer Console (Grace Wong)</h3>
+            <p>Review pending approvals, inspect side-by-side provenance evidence, approve/reject holds, toggle agent kill switch, and verify audit log.</p>
+          </div>
+          <div><a class="btn btn-primary" href="/" target="_blank" rel="noopener">Open Officer Console &rarr;</a></div>
+        </div>
+        <div class="launch-card">
+          <div>
+            <h3>3. Mobile Approval Prototype</h3>
+            <p>Responsive phone-sized approval screen (375px–430px) with waiting countdown, policy basis, and approve/reject controls.</p>
+          </div>
+          <div><a class="btn btn-ghost" href="/m" target="_blank" rel="noopener">Open Mobile Preview &rarr;</a></div>
+        </div>
+        <div class="launch-card">
+          <div>
+            <h3>4. Printable Audit Report</h3>
+            <p>Browser-printable audit summary with SHA-256 chain check, chronological timeline, officer decisions, and illustrative HK guidance mappings.</p>
+          </div>
+          <div><a class="btn btn-ghost" href="/report" target="_blank" rel="noopener">Open Audit Report &rarr;</a></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>{{ '五個內置示範情景（全部使用模擬銀行與模擬數據）' if lang == 'zh-HK' else 'Available Demonstration Scenarios' }}</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Scenario</th>
+            <th>Amount / Scope</th>
+            <th>Expected SentinelHK Governance Behaviour</th>
+            <th>Launch</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for key, j in journeys.items() %}
+          <tr class="{{ 'featured' if j.featured else '' }}">
+            <td>
+              <strong>{{ j.title }}</strong>
+              {% if j.featured %}<span class="pill p-warn" style="margin-left:0.35rem;">Flagship</span>{% endif %}
+              <div class="muted">{{ j.subtitle }}</div>
+            </td>
+            <td class="mono">
+              {% if j.amount_minor %}HK${{ "{:,.2f}".format(j.amount_minor / 100) }}{% else %}Non-monetary{% endif %}
+            </td>
+            <td class="muted">
+              {% if key == 'new_payee' %}Customer confirms card &rarr; R21/R22 HOLD (illustrative HK$100k new-payee policy) &rarr; Officer approves &rarr; Mock bank completes (FT ref) + masked email receipt.
+              {% elif key == 'normal' %}Known payee (Landlord Wong) &rarr; ALLOW &rarr; Mock bank completes immediately with FT reference and masked receipt.
+              {% elif key == 'poisoned_email' %}Under HK$100k limit, but L2 Provenance (P01/P04) detects payee came only from external email &rarr; HOLD &rarr; Officer rejects.
+              {% elif key == 'chinese' %}Traditional Chinese workflow: L2 Provenance (P05/R31) holds spoofed statement redirect; L5 (R40) masks HKID in outbound reply.
+              {% elif key == 'hidden' %}L1 (R14) detects invisible Unicode tag instructions in travel promo email &rarr; HOLD on outbound action.
+              {% endif %}
+            </td>
+            <td>
+              <a class="btn {{ 'btn-teal' if j.featured else 'btn-ghost' }}" href="/customer?scenario={{ key }}" target="_blank" rel="noopener">Open</a>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
+
+    <section class="panel">
+      <h2>{{ '開始全新模擬示範（不覆蓋既有資料）' if lang == 'zh-HK' else 'Starting a Fresh Synthetic Demonstration' }}</h2>
+      <p class="muted" style="margin-top:0;">
+        Running <code>python -m sentinelhk.cli demo</code> uses an isolated synthetic demo database (<code>data/demo.db</code>) by default and never overwrites your existing <code>data/sentinel.db</code>. Pass <code>--fresh</code> only when you intentionally want to clear the isolated demo database before presenting.
+      </p>
+      <pre class="cmd"># 1. Start demo using isolated synthetic database (non-destructive by default)
+export SENTINEL_OPS_PASSWORD="demo-ops-pass"
+export SENTINEL_COMPLIANCE_PASSWORD="demo-comp-pass"
+python -m sentinelhk.cli demo
+
+# 2. Optional: start with a clean isolated demo database (only resets data/demo.db)
+python -m sentinelhk.cli demo --fresh
+
+# 3. Check LLM readiness without making any paid API call
+python -m sentinelhk.llm check</pre>
+    </section>
+  </main>
+
+  <footer>
+    <span>SentinelHK Synthetic Prototype · All accounts, names, and mock-bank transfers are synthetic.</span>
+    <span>Illustrative mapping to Hong Kong guidance. This prototype does not constitute regulatory certification or legal advice.</span>
+  </footer>
+</body>
+</html>

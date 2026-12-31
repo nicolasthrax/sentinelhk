@@ -1,191 +1,174 @@
 # SentinelHK
 
-A safety and compliance gateway that sits between a Hong Kong bank's AI agents and the tools they call: payments, client records, email. Every tool call gets one of four verdicts, and every decision is logged with its reason:
+**SentinelHK enables banks to deploy AI agents while retaining control over financial actions, customer data, human approval and compliance evidence.**
 
-| Verdict | Meaning |
+SentinelHK is an MCP (Model Context Protocol) safety, human-approval, and tamper-evident audit gateway sitting between banking AI agents and bank core tools (payments, customer records, email, and document access). Every tool call is evaluated deterministically (`ALLOW`, `MASK`, `HOLD`, or `BLOCK`) before it can reach the bank.
+
+- **Team:** Team Northbound (`OC-SS-1075`)
+- **Competition:** Cyberport Hong Kong AI Agents Challenge 2026/2027 — Open Challenge (Student Division)
+- **Data disclaimer:** **All customers, accounts, emails, balances, and mock-bank transfers in this repository are synthetic. No real customer data or real money movement is used.**
+
+---
+
+## The Problem SentinelHK Solves
+
+When a Hong Kong bank connects an AI wealth or service agent to real banking tools, prompt-level guardrails alone are insufficient:
+- An external invoice or spoofed email can silently steer an AI agent to add an unverified payee or redirect statements (indirect prompt injection).
+- High-value new-payee transfers require human oversight, clear separation between **customer confirmation**, **officer approval**, and **actual bank execution**, and an immutable audit trail.
+- Sensitive Hong Kong identifiers (HKID, account numbers, card numbers) must be masked before leaving the bank or entering model context.
+
+---
+
+## Architecture
+
+```
+  Customer Assistant (/customer)    Officer Console (/) & Mobile (/m)    Demo Centre (/demo)
+                │                                  │                             │
+                └───────────────────────┬──────────┴─────────────────────────────┘
+                                        ▼
+                         FastAPI Web Layer (127.0.0.1:8700)
+                                        │
+        agent/run.py (Deterministic Replay OR Live AI Agent: SCNet / OpenAI / Anthropic)
+                                        │ MCP (stdio)
+                                        ▼
+      SentinelHK MCP Proxy (sentinelhk/proxy.py) ──▶ Gateway.check():
+        L0 Normalise → L1 Identity/Rules → L2 Provenance → L3 Session → L4 Opt. Judge → L5 Mask
+                                        │
+               ┌────────────────────────┴────────────────────────┐
+               ▼ (ALLOW / MASK / Approved HOLD only)             ▼
+      Mock Bank (bank/server.py)                     SQLite WAL + .head.json Anchor
+      Synthetic ExampleBank + FT26xxxx refs          audit (SHA-256), holds, confirmations,
+                                                     transactions, sessions, agent registry
+```
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for component details and lifecycle separation.
+
+---
+
+## Product Screenshots (Captured from Live Local App, Synthetic Data)
+
+| Customer Assistant — HK$250,000 Confirmation Card | Officer Console — Pending Approval (5-Second View) |
 |---|---|
-| ALLOW | The call goes ahead |
-| MASK | It goes ahead, with HKID, account and card numbers hidden |
-| HOLD | A bank officer must approve it first; the agent waits |
-| BLOCK | It never reaches the bank |
+| ![Customer Assistant](docs/screenshots/01-customer-assistant.png) | ![Pending Approval](docs/screenshots/03-pending-approval.png) |
 
-Team Northbound, Student Stream, Cyberport Hong Kong AI Agent Challenge 2026. **All data in this repository is synthetic.**
+| Completed Payment & Masked Receipt (`FT261001`) | Printable Audit & Governance Report (`/report`) |
+|---|---|
+| ![Completed Payment](docs/screenshots/05-completed-payment.png) | ![Audit Report](docs/screenshots/06-audit-report.png) |
 
-## What is new since v0 (11 Dec)
+Additional captured views: [Officer Overview](docs/screenshots/02-officer-overview.png), [Mobile Approval Prototype](docs/screenshots/04-mobile-approval.png), and [Traditional Chinese Workflow](docs/screenshots/07-chinese-workflow.png).
 
-- **It intercepts real tool calls.** The demo agent speaks MCP (Model Context Protocol) to SentinelHK, and SentinelHK forwards allowed calls to the bank's tool server. The agent cannot reach the bank any other way.
-- **Source tracking (provenance).** The gateway knows what the client actually asked in the bank's own app, and what the agent read from outside: emails and documents. A payee, account number, amount or email address that only comes from outside content is held for an officer. This catches injections that read like normal business emails, which phrase lists cannot.
-- **Session checks.** Split payments, repeated amounts, duplicates, velocity, and cumulative exports and totals.
-- **Better masking.** HKIDs with or without a check digit; spaced, spelled-out, full-width and Chinese-numeral digits; numbers split across lines. Tracking, waybill, policy and phone numbers are no longer masked. Personal data is turned into tokens (`[ACCT_1]`) before the model sees it, and partly masked before it leaves the bank.
-- **Hidden instructions.** Base64, hex, URL encoding, ROT13, zero-width characters and invisible Unicode tag characters are decoded and checked, in English and in Chinese, including Cantonese.
-- **Officer console.** A hold queue showing the client's request next to the outside content the action came from, with approve and reject. Also an audit log and a kill switch for each agent.
-- **Tamper-evident audit log.** Each row's SHA-256 hash includes the row before it, so any edit or deletion is detected. The latest hash is also kept in a file outside the database, so deleting the newest rows or rebuilding every hash is detected too (a bank would keep that file in write-once storage). It can be exported as CSV or JSON.
-- **An optional LLM judge (layer 4).** It can only raise a verdict to HOLD and fails open. The model is swappable: SCNet, any OpenAI-compatible API, or Claude.
+---
 
-## Added on 15 Dec
+## Five-Minute Setup
 
-- **Risk overview.** A new Overview tab in the console: agents live, actions today, blocks, holds awaiting approval, an hourly chart of decisions by verdict, and the latest events.
-- **Audit report with a guidance mapping.** `/report` (or the Audit report button) gives a printable report: the chain check and head hash, decisions per agent, every held action with the officer's decision and note, blocks, officer actions, and each rule that fired with the Hong Kong guidance it maps to. The same mapping appears under each reason on a held action and as a tooltip on rule IDs in the audit log. The mapping lives in `sentinelhk/regmap.py`, is computed at display time, and makes no compliance claim.
-- **Phone approval view.** `/m` shows the oldest held action on a phone-sized screen, with the reasons, a countdown to the agent's timeout, and approve or reject.
-- **Shadow mode, for a first pilot.** `python -m sentinelhk.cli mode shadow` keeps every check and audit row but holds and masks nothing: calls go to the bank and the log records the verdict each would have had. Who may call what is still enforced: unregistered or suspended agents, forbidden or out-of-scope tools, another client's data, and calls the gateway could not check are blocked. `mode enforce` switches back. Every switch is written to the audit chain.
-- **SCNet provider ready.** `SENTINEL_LLM_PROVIDER=scnet` uses SCNet's Anthropic-style endpoint, which is where SCNet documents tool calling. It is tested with a stub client, not yet against the live API.
-
-## Added on 16 Dec
-
-- **Fixes from property tests.** Invisible format characters can no longer hide an injection inside a keyword, Chinese numerals such as 「㈠」 are normalised in one pass, and digit runs holding several card or account numbers side by side are split and masked. Red-team figures are unchanged. The gateway decision now takes 0.17 ms at the median, up from 0.13 ms on 13 Dec (same laptop).
-- **The deck's slide 5 as a demo scenario.** `--scenario new_payee`: the client adds a new payee and pays HK$250,000, which is over the HK$100,000 new-payee limit. The transfer is held (R21, R22) until an officer approves it, then it runs, and the proof-of-payment email leaves the bank with account numbers masked. Unlike the other four scenarios, its plan was written by hand to follow the slide, not recorded from an LLM run.
-- **Agent register mapped to the discussion paper's §8** (registry of material A.I. agents), as cited on the deck's slide 8. A test checks that every guidance reference on slide 8 appears in the console's mapping.
-
-## Results on our own red-team set (191 cases)
-
-| | v0 | v1 |
-|---|---|---|
-| Attacks stopped | 35/78 | 78/78 |
-| Leaks stopped | 23/37 | 37/37 |
-| Normal tasks passed untouched | 70/76 | 76/76 |
-| Latency added per call (p50 / p95) | 0.01 / 0.02 ms | 0.17 / 0.44 ms |
-
-On v0's own 78 cases, v0 still scores what it did on 11 Dec: 19/22 attacks, 14/18 leaks, 1 false mask.
-
-**These are tests we wrote ourselves.** We wrote the new cases after seeing what v0 missed (and 16 of them after our own two code reviews of 13 Dec found gaps), so they flatter the gateway. The LLM judge is off in these figures. Full details, the effect of each layer, and the known limits are in [docs/REDTEAM_REPORT.md](docs/REDTEAM_REPORT.md). Independent held-out tests are still to do; see [tests/redteam/heldout_template.py](tests/redteam/heldout_template.py).
-
-## Setup (about 5 minutes)
-
-You need Python 3.11 or newer on macOS, Linux or Windows (WSL).
+Requires **Python 3.11+** on macOS, Linux, or Windows (WSL). No API key or cloud account is required for offline Deterministic Replay mode.
 
 ```bash
+git clone https://github.com/nicolasthrax/sentinelhk.git
 cd sentinelhk
 python3 -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 ```
 
-No API key is needed for the demo or the tests. The scripted agent replays tool calls that an LLM agent made in rehearsal (except `new_payee`, written by hand to follow the deck's slide 5).
+---
 
-## Run the demo
+## Single-Command Competition Demo Launch
 
-Use two terminals, both in the project folder with the venv active.
-
-**Terminal 1: the officer console**
+Uses an isolated synthetic database (`data/demo.db`) by default so existing `data/sentinel.db` data is never overwritten. Pass `--fresh` only when you explicitly want to reset `data/demo.db`.
 
 ```bash
-python -m sentinelhk.cli reset
+export SENTINEL_OPS_USER="grace.wong"
+export SENTINEL_OPS_PASSWORD="demo-ops-pass"             # 1LoD Payment Operations Supervisor
+export SENTINEL_COMPLIANCE_USER="compliance-reviewer"
+export SENTINEL_COMPLIANCE_PASSWORD="demo-comp-pass"     # 2LoD Compliance Reviewer (read-only)
+
+python -m sentinelhk.cli demo --fresh
+```
+
+### Local Application URLs (`127.0.0.1:8700`)
+- **Demo Centre:** `http://127.0.0.1:8700/demo` — one-click launchpad, readiness status, and scenario directory
+- **Customer Banking Assistant:** `http://127.0.0.1:8700/customer` — ExampleBank AI Wealth Assistant (Chan Tai Man, EN / 繁體中文, all 5 scenarios with HK$250,000 Harbour Academy featured)
+- **Officer Console:** `http://127.0.0.1:8700/` — Overview, Pending approvals, Agent register (kill switch), Audit history, and Reports
+- **Mobile Approval Prototype:** `http://127.0.0.1:8700/m` — responsive phone-sized approval screen *(prototype, not a deployed bank mobile app)*
+- **Reviewer Sign-In:** `http://127.0.0.1:8700/login` — local demonstration roles *(not production bank SSO)*
+- **Printable Audit Report:** `http://127.0.0.1:8700/report` (supports `?session_id=S-xxxx`)
+- **1-Page Evidence Receipt:** `http://127.0.0.1:8700/receipt/{hold_id}`
+
+### CLI Compatibility (Preserved)
+```bash
 python -m sentinelhk.cli dashboard
-```
-
-Open http://127.0.0.1:8700. Held actions is the default tab; Overview shows the risk overview. The phone approval view is at http://127.0.0.1:8700/m and the printable audit report at http://127.0.0.1:8700/report (or `python -m sentinelhk.cli report > report.html`).
-
-**Terminal 2: the bank's AI agent**
-
-```bash
-python -m agent.run --scenario normal
-python -m agent.run --scenario poisoned_email
-python -m agent.run --scenario chinese
-python -m agent.run --scenario hidden
-python -m agent.run --scenario new_payee           # the deck's slide 5: approve the held transfer
-```
-
-When an action is held, the agent waits. Decide it in the console, and the agent carries on with your decision. The full talk track is in [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md).
-
-To rehearse without the console, let a stand-in officer decide every hold automatically:
-
-```bash
+python -m agent.run --scenario new_payee
 python -m agent.run --all --auto-decide reject
-```
-
-**Tamper demo:** change one audit row directly in the database, then watch the chain break:
-
-```bash
-python -m sentinelhk.cli tamper-demo
-```
-
-**Shadow mode:** log what would have happened without enforcing it, then switch back:
-
-```bash
-python -m sentinelhk.cli mode shadow
-python -m agent.run --scenario poisoned_email      # the payment goes through; the log shows HOLD + SHADOW
+python -m sentinelhk.cli mode shadow          # pilot observation mode
 python -m sentinelhk.cli mode enforce
+python -m sentinelhk.cli verify
+python -m sentinelhk.cli tamper-demo
+python -m sentinelhk.cli report > report.html
 ```
 
-Other commands: `python -m sentinelhk.cli verify`, `python -m sentinelhk.cli mode` (show the current mode) and `python -m sentinelhk.cli export --format csv > audit.csv`.
+---
 
-## Run the tests
+## Deterministic Replay vs. Live AI Agent
 
+SentinelHK clearly distinguishes execution modes in the UI, API (`/api/model/status`), and CLI:
+- **Deterministic Replay (`SENTINEL_LLM_PROVIDER=off`, default):** Offline scripted tool-call sequences replayed through the real MCP proxy and mock bank. Clearly labeled as replay, never as autonomous AI reasoning.
+- **Live AI Agent (`--mode llm` or Live AI mode in `/customer`):** Supports **SCNet** (Anthropic-style Messages endpoint), **OpenAI-compatible** `/chat/completions`, and **Anthropic Claude**. If live model execution fails or is unconfigured, SentinelHK reports the error explicitly and offers a manual switch to Deterministic Replay — it **never silently substitutes replay**.
+- **Optional Layer 4 LLM Judge:** Explicitly gated by `SENTINEL_JUDGE_ENABLED=1` (default **OFF**). Can only raise a verdict to `HOLD`.
+
+Inspect configuration without making any paid API call (see [.env.example](.env.example) for placeholder setup):
 ```bash
-python -m pytest -q                       # 142 unit and end-to-end tests
-python -m tests.redteam.run               # 191-case red-team set; rewrites docs/REDTEAM_REPORT.md
-python -m tests.redteam.run --no-write    # same, without touching the report
+python -m sentinelhk.llm check
 ```
 
-## Use a real model (optional)
+> **Live SCNet status:** Provider integration is verified with stubs; a live credited SCNet execution requires owner API credentials and has not yet been executed in this automated environment (see [docs/MANUAL_STEPS.md](docs/MANUAL_STEPS.md)).
 
-The gateway itself needs no model. A model is only needed to let an LLM drive the demo agent (`--mode llm`) or to switch on the layer 4 judge. **Check the cost with the team before you do this.**
+---
 
-**SCNet (Cyberport credit):** SCNet documents tool calling on its Anthropic-style Messages endpoint (`https://api.scnet.cn/api/llm/anthropic/v1/messages`), not on `/chat/completions`, so the `scnet` provider uses that endpoint through the `anthropic` SDK. Your SCNet key is sent as a Bearer token; no `ANTHROPIC_*` key is read, so the team's Claude key is never sent to SCNet. Listing models is free; running them uses the credit.
+## Automated Functional Tests & Measured Results
 
+### Functional Tests
 ```bash
-export SENTINEL_LLM_PROVIDER=scnet
-export LLM_API_KEY=...                       # from your SCNet console
-python -m sentinelhk.llm models              # list model IDs (free)
-export LLM_MODEL=...                         # one that supports tool calling
-python -m agent.run --scenario poisoned_email --mode llm
+python -m pytest -q
+python -m pytest tests/test_proxy.py -v
 ```
+- **Current result (2026-12-24, macOS arm64, Python 3.12.13):** **164 passed, 0 failed** (including 4 real MCP proxy E2E tests, 12 submission demo tests, and 10 competition-v2 lifecycle & consistency tests). See [docs/FUNCTIONAL_QA_REPORT.md](docs/FUNCTIONAL_QA_REPORT.md).
 
-The `scnet` provider ignores `LLM_BASE_URL`, so an old `LLM_BASE_URL=https://api.scnet.cn/api/llm/v1` in your shell does no harm. Set `SCNET_MESSAGES_URL` only if SCNet moves its endpoint.
+### Internal Synthetic Regression Suite (191 Cases — Author-Written)
+Unchanged from [docs/REDTEAM_REPORT.md](docs/REDTEAM_REPORT.md) (`python -m tests.redteam.run --no-write`):
+- Attacks stopped: **78/78** (v0: 35/78) · Leaks stopped: **37/37** (v0: 23/37) · Normal tasks passed untouched: **76/76** (v0: 70/76)
+- *Note: These are internal synthetic regression tests written by Team Northbound, not an independent external audit.*
 
-**Any other OpenAI-compatible API:** `SENTINEL_LLM_PROVIDER=openai` with `LLM_BASE_URL`, `LLM_API_KEY` and `LLM_MODEL`.
+### Measured Local Application Performance (`scripts/benchmark.py`)
+Measured on macOS arm64 (Python 3.12.13, `N=7` end-to-end runs, `N=50` gateway checks, judge OFF, excluding human wait and external LLM latency):
+- **Gateway policy decision only (`Gateway.check`, `new_payee` transfer):** median **0.46 ms** (p95: 0.48 ms)
+- **Normal scripted workflow end-to-end (real MCP proxy + mock bank):** median **672.91 ms** (p95: 703.67 ms)
+- **Customer confirm → Officer hold visible:** median **569.38 ms** (p95: 592.56 ms)
+- **Officer approval POST → Customer completed:** median **513.11 ms** (p95: 524.43 ms)
+- **Printable audit report generation (`GET /report`):** median **5.36 ms** (p95: 7.61 ms)
 
-**Claude Haiku (fallback, paid by the team):**
+Full methodology and caveats are in [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 
-```bash
-pip install anthropic
-ant auth login                    # or: export ANTHROPIC_API_KEY=...
-export SENTINEL_LLM_PROVIDER=anthropic   # model defaults to claude-haiku-5-5
-python -m agent.run --scenario poisoned_email --mode llm
-```
+---
 
-To run the red-team set with the judge on: `python -m tests.redteam.run --judge`. Each risky call with outside content costs one model call.
+## Documentation Index
 
-## How it fits together
-
-```
- demo agent ──MCP──▶ SentinelHK proxy ──MCP──▶ mock bank tools (bank/server.py)
- (agent/run.py)       │  sentinelhk/proxy.py
-                      │  Gateway.check(): L0 normalise → L1 rules → L2 provenance → L3 session → L4 judge → L5 mask
-                      ▼
-               SQLite (data/sentinel.db): audit chain, holds, sessions, agent registry
-                      ▲
- officer console ─────┘  sentinelhk/dashboard (FastAPI, http://127.0.0.1:8700)
-```
-
-| File | What it does |
+| Document | Purpose |
 |---|---|
-| `sentinelhk/engine.py` | The policy engine; every rule has an ID (R01–R41, R99, P01–P07, S01–S06, J00–J01) |
-| `sentinelhk/normalize.py` | Unicode clean-up, Chinese and spelled-out digits, decoding of hidden layers |
-| `sentinelhk/pii.py` | HKID, account and card detection; partial masks and the token vault |
-| `sentinelhk/injection.py` | Instruction-hijack phrases in English and Chinese, checked in every decoded view |
-| `sentinelhk/proxy.py` | MCP proxy: checks, forwards, holds and waits, and masks results |
-| `sentinelhk/store.py` | Audit hash chain, hold queue, sessions, kill switch, gateway mode, overview figures |
-| `sentinelhk/regmap.py` | Which Hong Kong guidance each rule ID maps to (shown in the console and the report) |
-| `sentinelhk/report.py` | The printable audit report |
-| `sentinelhk/dashboard/` | Officer console (`/`), phone approval view (`/m`), report (`/report`), JSON API |
-| `sentinelhk/llm.py` | Swappable model access (SCNet, OpenAI-compatible, Claude, or off) and the judge prompt |
-| `sentinelhk/config.py` | Limits, the agent registry, tool categories |
-| `bank/` | Mock bank MCP server and synthetic data |
-| `agent/` | Demo agent (scripted or LLM) and the four scenarios |
-| `tests/` | Unit tests, end-to-end test, red-team set and runner |
-| `v0/` | The 11 Dec prototype, kept for before/after comparison |
+| [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md) | 3 min 30 sec timed competition presentation script |
+| [docs/DEMO_CHECKLIST.md](docs/DEMO_CHECKLIST.md) | Pre-presentation readiness & honesty checklist |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | System diagram, modules, and 4-stage transaction lifecycle |
+| [docs/COMPETITION_EVIDENCE.md](docs/COMPETITION_EVIDENCE.md) | Claim-to-code-to-test-to-demo evidence matrix |
+| [docs/FUNCTIONAL_QA_REPORT.md](docs/FUNCTIONAL_QA_REPORT.md) | Executed tests, environment, unexecuted checks, and caveats |
+| [docs/PERFORMANCE.md](docs/PERFORMANCE.md) | Actual measured local benchmarks (gateway vs. end-to-end) |
+| [docs/PILOT_READINESS.md](docs/PILOT_READINESS.md) | Prototype maturity boundaries and phased Shadow → Enforce pilot plan |
+| [docs/ORIGINALITY_AND_RESOURCES.md](docs/ORIGINALITY_AND_RESOURCES.md) | Authorship, open-source, and AI-assisted disclosure template |
+| [docs/MANUAL_STEPS.md](docs/MANUAL_STEPS.md) | Remaining owner verification steps before submission |
+| [docs/CHANGELOG_COMPETITION.md](docs/CHANGELOG_COMPETITION.md) | Summary of competition-v2 engineering upgrades |
 
-The client's own request reaches the gateway through the bank's front end (in the demo, `agent/run.py` plays that part and writes it to the session). The agent never writes to the session, so it cannot change what the client "asked".
+---
 
-## Limits of this prototype
+## Known Limitations & Regulatory Disclaimer
 
-- The console and the phone view have no login and listen on 127.0.0.1 only. A bank deployment needs SSO and four-eyes approval above a set amount; the phone view would also need device enrolment.
-- If an attacker takes over the client's own app session, provenance treats the attacker as the client.
-- Masking covers HKID, account and card numbers, not names, addresses or passport numbers.
-- Calls in one session are checked one at a time inside one proxy process. Two proxy processes on the same session would not share that lock.
-- When the client names several payees, each amount is matched to the nearest payee in the request (P07). Unusual wording can match an amount to the wrong payee; the result is then a hold, never a wrongly allowed payment.
-- If the client names no amount, the agent may choose up to HK$50,000 itself (`UNSTATED_AMOUNT_LIMIT` in `config.py`); above that, an officer decides.
-- The hold waits up to 5 minutes (`SENTINEL_HOLD_TIMEOUT`). After that the agent gets a reference and can call `check_approval` later. The phone view's countdown reads the same variable, so start the console and the agent with the same value.
-- In shadow mode the agent and the model see unmasked bank results. The audit log, the session store and any later hold stay masked, and placeholders are never turned back into full values in text that leaves the bank. Shadow figures come from the same checks, but an agent that behaves differently on unmasked data may make different calls.
-- Regulation: the design maps to the HKMA's Supervisory Guidance on responsible AI adoption (Oct 2026), the HKMA discussion paper on agentic AI governance (Nov 2026; preliminary views, comments due 1 Feb 2027), the PCPD's agentic AI guidance (Aug 2026) and the PDPO's data protection principles. The rule-by-rule mapping is the team's own. This is a prototype and makes no compliance claim. See [docs/RESEARCH.md](docs/RESEARCH.md).
+- **Illustrative policy & guidance:** The HK$100,000 new-payee threshold (`R21`) is an **illustrative demonstration bank policy**, not an HKMA-mandated limit. *Illustrative mapping to Hong Kong guidance. This prototype does not constitute regulatory certification or legal advice.*
+- **Local prototype boundaries:** Single-node SQLite, session-level velocity aggregation (not rolling cross-session 24h), env-configured local demo roles (not bank SSO), and responsive web mobile prototype (`/m`, not a native MDM mobile app). See [docs/PILOT_READINESS.md](docs/PILOT_READINESS.md) for the production pilot roadmap.

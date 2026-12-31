@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SentinelHK — Reviewer Sign-In</title>
+  <style>
+    :root {
+      --navy: #0B1B34;
+      --navy-soft: #13294B;
+      --amber: #FFB744;
+      --ink: #0B1B34;
+      --muted: #52637A;
+      --border: #D9E2EC;
+      --bg: #F5F7FA;
+      --danger: #B42318;
+      --danger-bg: #FEF3F2;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--bg);
+      color: var(--ink);
+      font: 14px/1.5 "Hanken Grotesk", "Noto Sans TC", system-ui, -apple-system, sans-serif;
+      padding: 1.5rem;
+    }
+    .card {
+      width: 100%;
+      max-width: 440px;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      box-shadow: 0 8px 24px rgba(11, 27, 52, 0.08);
+    }
+    .head {
+      background: var(--navy);
+      color: #fff;
+      padding: 1.35rem 1.5rem;
+      border-bottom: 3px solid var(--amber);
+    }
+    .head h1 { margin: 0; font-size: 1.2rem; font-weight: 600; letter-spacing: -0.01em; }
+    .head p { margin: 0.35rem 0 0; font-size: 0.82rem; color: #CBD5E1; }
+    .body { padding: 1.5rem; }
+    .notice {
+      background: #FFF9EB;
+      border: 1px solid #F6D58E;
+      border-radius: 6px;
+      padding: 0.65rem 0.85rem;
+      font-size: 0.82rem;
+      color: #6B4400;
+      margin-bottom: 1.1rem;
+    }
+    .error {
+      background: var(--danger-bg);
+      border: 1px solid #FECDCA;
+      color: var(--danger);
+      border-radius: 6px;
+      padding: 0.65rem 0.85rem;
+      font-size: 0.84rem;
+      margin-bottom: 1rem;
+    }
+    label { display: block; font-weight: 500; font-size: 0.85rem; margin-bottom: 0.3rem; }
+    input[type="text"], input[type="password"] {
+      width: 100%;
+      padding: 0.55rem 0.7rem;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font: inherit;
+      margin-bottom: 0.95rem;
+    }
+    button {
+      width: 100%;
+      background: var(--navy);
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      padding: 0.65rem 1rem;
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { background: var(--navy-soft); }
+    .roles {
+      margin-top: 1.25rem;
+      padding-top: 1rem;
+      border-top: 1px solid var(--border);
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+    .roles ul { margin: 0.4rem 0 0; padding-left: 1.15rem; }
+    .roles li { margin-bottom: 0.35rem; }
+    .links {
+      margin-top: 1rem;
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.82rem;
+    }
+    .links a { color: var(--navy); text-decoration: none; font-weight: 500; }
+    .links a:hover { text-decoration: underline; }
+    .pill {
+      display: inline-block;
+      padding: 0.08rem 0.4rem;
+      border-radius: 4px;
+      font-size: 0.74rem;
+      font-weight: 600;
+      margin-left: 0.25rem;
+    }
+    .pill-ok { background: #ECFDF3; color: #067647; }
+    .pill-off { background: #F2F4F7; color: #475467; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="head">
+      <h1>SentinelHK Reviewer Sign-In</h1>
+      <p>Local demonstration roles — not production bank SSO.</p>
+    </div>
+    <div class="body">
+      <div class="notice">
+        <strong>Local demonstration roles — not production bank SSO.</strong>
+        Credentials are supplied through environment variables when starting the local server.
+      </div>
+
+      {% if error %}
+      <div class="error">{{ error }}</div>
+      {% endif %}
+
+      <form method="post" action="/login">
+        <input type="hidden" name="next" value="{{ next_url }}">
+        <label for="username">Reviewer username</label>
+        <input id="username" name="username" type="text" autocomplete="username" required placeholder="{{ ops_user_hint }}">
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required>
+        <button type="submit">Sign in</button>
+      </form>
+
+      <div class="roles">
+        <strong>Configured local roles</strong>
+        <ul>
+          <li>
+            <strong>Payment Operations Supervisor (1LoD)</strong> — user <code>{{ ops_user_hint }}</code>
+            {% if ops_configured %}<span class="pill pill-ok">configured</span>{% else %}<span class="pill pill-off">unset</span>{% endif %}
+            <br>Can review, approve, or reject holds and toggle the agent kill switch.
+          </li>
+          <li>
+            <strong>Compliance Reviewer (2LoD)</strong> — user <code>{{ compliance_user_hint }}</code>
+            {% if compliance_configured %}<span class="pill pill-ok">configured</span>{% else %}<span class="pill pill-off">unset</span>{% endif %}
+            <br>Read-only on holds and agents; can inspect reports, receipts, and audit exports.
+          </li>
+        </ul>
+      </div>
+
+      <div class="links">
+        <a href="/customer">Customer Assistant &rarr;</a>
+        <a href="/">Officer Console &rarr;</a>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

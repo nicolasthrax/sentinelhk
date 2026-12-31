@@ -1,0 +1,60 @@
+{
+  "measured_at_hkt": "2026-12-24 14:51:41 HKT",
+  "environment": {
+    "os": "Darwin 25.5.0 (arm64)",
+    "python": "3.12.13",
+    "cpu_count": 8,
+    "mode": "Deterministic Replay (SENTINEL_LLM_PROVIDER=off, SENTINEL_JUDGE_ENABLED=0)"
+  },
+  "sample_size": 7,
+  "gateway_policy_sample_size": 50,
+  "metrics": {
+    "app_startup_healthz": {
+      "n": 7,
+      "min_ms": 1.29,
+      "median_ms": 1.45,
+      "p95_ms": 5.41,
+      "max_ms": 7.05
+    },
+    "normal_scripted_workflow_e2e": {
+      "n": 7,
+      "min_ms": 664.68,
+      "median_ms": 672.91,
+      "p95_ms": 703.67,
+      "max_ms": 707.25
+    },
+    "confirm_to_officer_hold_visible": {
+      "n": 7,
+      "min_ms": 558.03,
+      "median_ms": 569.38,
+      "p95_ms": 592.56,
+      "max_ms": 599.01
+    },
+    "officer_decision_to_customer_completed": {
+      "n": 7,
+      "min_ms": 500.9,
+      "median_ms": 513.11,
+      "p95_ms": 524.43,
+      "max_ms": 525.47
+    },
+    "audit_report_generation": {
+      "n": 7,
+      "min_ms": 3.09,
+      "median_ms": 5.36,
+      "p95_ms": 7.61,
+      "max_ms": 8.21
+    },
+    "gateway_policy_decision_only": {
+      "n": 50,
+      "min_ms": 0.46,
+      "median_ms": 0.46,
+      "p95_ms": 0.48,
+      "max_ms": 1.63
+    }
+  },
+  "notes": [
+    "Human review waiting time and external LLM inference latency are excluded from these local application measurements.",
+    "End-to-end scripted workflows spawn real MCP proxy + mock bank stdio subprocesses per session, which accounts for the majority of the ~1\u20132 s workflow time.",
+    "Officer decision -> customer completed includes the proxy's 0.5 s hold-poll interval plus mock-bank execution and SQLite commit."
+  ]
+}

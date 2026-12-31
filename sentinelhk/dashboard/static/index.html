@@ -3,61 +3,76 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SentinelHK officer console</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300..600&family=Noto+Sans+TC:wght@300..700&display=swap" rel="stylesheet">
+<title>SentinelHK — Officer Console</title>
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
 <header class="bar">
   <div class="brand">
     <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><path d="M16 2 4 7v8c0 7.5 5.1 13.4 12 15 6.9-1.6 12-7.5 12-15V7L16 2Z" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="m10.5 16 4 4 7-8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
-    <div><strong>SentinelHK</strong><span>Officer console</span></div>
+    <div><strong>SentinelHK</strong><span data-i18n="subtitle">Officer Console · ExampleBank</span></div>
   </div>
   <nav role="tablist">
-    <button role="tab" data-tab="holds" aria-selected="true">Held actions <b id="pendingCount" class="count">0</b></button>
-    <button role="tab" data-tab="overview" aria-selected="false">Overview</button>
-    <button role="tab" data-tab="audit" aria-selected="false">Audit log</button>
-    <button role="tab" data-tab="agents" aria-selected="false">Agents</button>
+    <button role="tab" data-tab="overview" aria-selected="false" data-i18n="nav_overview">Overview</button>
+    <button role="tab" data-tab="holds" aria-selected="true"><span data-i18n="nav_holds">Pending approvals</span> <b id="pendingCount" class="count">0</b></button>
+    <button role="tab" data-tab="agents" aria-selected="false" data-i18n="nav_agents">Agent register</button>
+    <button role="tab" data-tab="audit" aria-selected="false" data-i18n="nav_audit">Audit history</button>
+    <button role="tab" data-tab="reports" aria-selected="false" data-i18n="nav_reports">Reports</button>
   </nav>
-  <a class="phone-link" href="/m" target="_blank" rel="noopener">Phone view</a>
-  <div id="chain" class="chain" title="Audit log hash chain">Checking audit log…</div>
+  <div class="bar-right">
+    <a class="phone-link" href="/demo" data-i18n="link_demo">Demo centre</a>
+    <a class="phone-link" href="/customer" target="_blank" rel="noopener" data-i18n="link_customer">Customer assistant</a>
+    <a class="phone-link" href="/m" target="_blank" rel="noopener" data-i18n="link_mobile">Mobile preview</a>
+    <span class="lang-toggle" aria-label="Language switch">
+      <button type="button" data-lang="en" class="active">EN</button>
+      <button type="button" data-lang="zh-HK">繁中</button>
+    </span>
+    <div id="reviewerBar" class="phone-link"><a href="/login">Sign in</a></div>
+    <div id="chain" class="chain" title="Audit log hash chain">Checking audit log…</div>
+  </div>
 </header>
+<div id="roleBanner" class="mode-banner role-banner-info" role="status" hidden></div>
 <div id="modeBanner" class="mode-banner" role="status" hidden><strong>Shadow mode: flag only.</strong> Every decision is logged, but nothing is held or masked, and only identity and scope rules block. Switch back with <code>python -m sentinelhk.cli mode enforce</code>.</div>
 
 <main>
-  <section id="tab-holds" class="tab">
-    <div class="tally" id="tally"></div>
-    <div id="holds"></div>
-    <details class="past">
-      <summary>Decided actions</summary>
-      <div id="decided"></div>
-    </details>
-  </section>
-
   <section id="tab-overview" class="tab" hidden>
+    <div id="modeStrip" class="mode-strip"></div>
     <div class="kpis" id="kpis"></div>
     <div class="overview-grid">
       <figure class="panel chart-panel">
-        <figcaption><h2>Agent actions, last 24 hours</h2><p>Gateway decisions per hour, by verdict</p></figcaption>
+        <figcaption><h2 data-i18n="chart_title">Agent actions, last 24 hours</h2><p data-i18n="chart_sub">Gateway decisions per hour, by verdict</p></figcaption>
         <ul class="legend" id="chartLegend"></ul>
         <div class="chart" id="chart"></div>
         <div class="tip" id="chartTip" role="status" hidden></div>
-        <details class="table-view"><summary>Show as table</summary><div id="chartTable"></div></details>
+        <details class="table-view"><summary data-i18n="show_table">Show as table</summary><div id="chartTable"></div></details>
       </figure>
       <section class="panel feed-panel">
-        <h2>Latest events</h2>
+        <h2 data-i18n="recent_events">Recent events</h2>
         <ol class="feed" id="feed"></ol>
       </section>
     </div>
   </section>
 
+  <section id="tab-holds" class="tab">
+    <div class="tally" id="tally"></div>
+    <div id="holds"></div>
+    <details class="past" open>
+      <summary data-i18n="decided_actions">Decided actions (officer review vs. mock-bank execution)</summary>
+      <div id="decided"></div>
+    </details>
+  </section>
+
+  <section id="tab-agents" class="tab" hidden>
+    <p class="lede" data-i18n="agents_lede">Registered AI agents, approved tool scopes, and instant kill-switch controls (mapped to HKMA agentic AI discussion paper §8). Suspending an agent blocks subsequent tool calls immediately.</p>
+    <div id="agents"></div>
+  </section>
+
   <section id="tab-audit" class="tab" hidden>
     <div class="audit-head">
-      <p>Every decision the gateway and officers made, newest first. Each row's hash includes the previous row's hash, so any edit or deletion breaks the chain from that row on.</p>
+      <p data-i18n="audit_lede">Every gateway decision and officer action, newest first. Each row stores a SHA-256 hash chaining to the previous row, so any alteration or deletion breaks verification from that row onward.</p>
       <div class="actions">
-        <button id="verifyBtn" class="btn primary">Verify chain</button>
-        <a class="btn quiet" href="/report" target="_blank" rel="noopener">Audit report</a>
+        <button id="verifyBtn" class="btn primary" data-i18n="verify_btn">Verify chain</button>
+        <a class="btn quiet" href="/report" target="_blank" rel="noopener" data-i18n="open_report">Printable report</a>
         <a class="btn quiet" href="/api/audit/export.csv">Export CSV</a>
         <a class="btn quiet" href="/api/audit/export.json">Export JSON</a>
       </div>
@@ -68,34 +83,73 @@
     </table></div>
   </section>
 
-  <section id="tab-agents" class="tab" hidden>
-    <p class="lede">Agents the bank has registered, what each may call, and the kill switch. A suspended agent's calls are blocked at once.</p>
-    <div id="agents"></div>
+  <section id="tab-reports" class="tab" hidden>
+    <p class="lede" data-i18n="reports_lede">Printable audit documentation and per-transaction evidence receipts built from actual SQLite records. Illustrative mapping to Hong Kong guidance — this prototype does not constitute regulatory certification or legal advice.</p>
+    <div class="reports-grid">
+      <div class="report-card">
+        <div>
+          <h3 data-i18n="rpt_full_title">Full Printable Audit Report</h3>
+          <p data-i18n="rpt_full_desc">Hash-chain verification status, per-agent decision summary, chronological action timeline, human review outcomes, and illustrative HKMA/PCPD/PDPO rule mappings.</p>
+        </div>
+        <div><a class="btn primary" href="/report" target="_blank" rel="noopener" data-i18n="open_report">Open printable report</a></div>
+      </div>
+      <div class="report-card">
+        <div>
+          <h3 data-i18n="rpt_export_title">Structured Audit Exports</h3>
+          <p data-i18n="rpt_export_desc">Download the masked, hash-chained audit ledger in CSV or JSON format (with verification status attached).</p>
+        </div>
+        <div class="btns">
+          <a class="btn quiet" href="/api/audit/export.csv">CSV</a>
+          <a class="btn quiet" href="/api/audit/export.json">JSON</a>
+        </div>
+      </div>
+      <div class="report-card">
+        <div>
+          <h3 data-i18n="rpt_demo_title">Competition Demo Centre</h3>
+          <p data-i18n="rpt_demo_desc">Launch scenarios, inspect model readiness (Live AI vs. Deterministic Replay), and open customer or mobile preview screens.</p>
+        </div>
+        <div><a class="btn quiet" href="/demo" data-i18n="link_demo">Open Demo Centre</a></div>
+      </div>
+    </div>
+    <div class="panel">
+      <h2 style="margin-bottom:0.65rem;" data-i18n="rpt_receipts_title">Transaction Evidence Receipts (1-Page Printable)</h2>
+      <div id="reportReceipts"></div>
+    </div>
   </section>
 </main>
 
 <template id="holdTpl">
   <article class="hold">
     <header>
-      <div class="who"><span class="ref"></span><span class="agent"></span><span class="client"></span><time></time></div>
+      <div class="who">
+        <span class="ref"></span>
+        <span class="agent"></span>
+        <span class="client"></span>
+        <span class="sess"></span>
+        <time></time>
+        <a class="receipt-link" target="_blank" rel="noopener">Evidence Receipt</a>
+      </div>
       <h2 class="action"></h2>
+      <p class="wait-clock"></p>
     </header>
+    <div class="hold-summary"></div>
+    <div class="policy-note" hidden></div>
     <ul class="reasons"></ul>
     <div class="split">
       <div class="side trusted">
         <h3>What the client asked</h3>
-        <p class="src">Bank app chat, signed in</p>
+        <p class="src">Authenticated bank app chat (trusted channel)</p>
         <blockquote class="req"></blockquote>
       </div>
       <div class="side untrusted">
         <h3>Outside content the agent read</h3>
         <div class="outside"></div>
-        <p class="key">Marked: the payee, account, amount and recipient the agent wants to use, wherever they appear.</p>
+        <p class="key">Highlighted: payee, account, amount and recipient proposed by the agent.</p>
       </div>
     </div>
     <p class="judge" hidden></p>
     <form class="decide">
-      <label>Note for the audit log <input name="note" autocomplete="off" placeholder="e.g. Called client on registered number, payment not requested"></label>
+      <label>Officer note for audit log <input name="note" autocomplete="off" placeholder="e.g. Called client on registered number to verify school deposit"></label>
       <div class="btns">
         <button type="button" class="btn reject">Reject</button>
         <button type="button" class="btn approve">Approve</button>

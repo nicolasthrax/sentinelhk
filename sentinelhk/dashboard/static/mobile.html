@@ -3,10 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#ffffff">
+<meta name="theme-color" content="#0b1b34">
 <title>SentinelHK approvals</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300..600&family=Noto+Sans+TC:wght@300..700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/static/style.css">
 <link rel="stylesheet" href="/static/mobile.css">
 </head>
@@ -14,37 +12,43 @@
 <header class="m-bar">
   <div class="brand">
     <svg viewBox="0 0 32 32" width="22" height="22" aria-hidden="true"><path d="M16 2 4 7v8c0 7.5 5.1 13.4 12 15 6.9-1.6 12-7.5 12-15V7L16 2Z" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="m10.5 16 4 4 7-8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
-    <div><strong>SentinelHK</strong><span>Approvals</span></div>
+    <div><strong>SentinelHK</strong><span>Mobile Approval Prototype</span></div>
   </div>
   <span id="queue" class="queue" aria-live="polite"></span>
 </header>
+<div class="m-proto-banner">Responsive mobile approval prototype — not a deployed banking mobile application. Synthetic data only.</div>
 <div id="modeBanner" class="mode-banner" role="status" hidden><strong>Shadow mode:</strong> nothing is held while it is on.</div>
 
 <main id="screen" class="m-main" aria-live="polite"></main>
 
 <footer class="m-foot">
-  <label>Signed in as <input id="officer" autocomplete="name" aria-label="Officer name"></label>
-  <a href="/">Full console</a>
+  <span id="mRole"><a href="/login">Reviewer Sign-In</a></span>
+  <div class="m-links">
+    <a href="/demo">Demo centre</a>
+    <a href="/">Full console</a>
+  </div>
 </footer>
 
 <template id="cardTpl">
   <article class="m-card">
     <p class="m-who"><span class="m-ref"></span> · <span class="m-agent"></span><span class="m-client"></span></p>
     <h1 class="m-action"></h1>
+    <div class="m-pills"></div>
     <p class="m-clock"></p>
+    <p class="m-policy" hidden></p>
     <section class="m-why">
-      <h2>Held because</h2>
+      <h2>Reason for review</h2>
       <ul class="reasons"></ul>
     </section>
     <section class="m-ctx">
-      <p><b>The client asked:</b> <span class="m-asked"></span></p>
+      <p><b>Customer request:</b> <span class="m-asked"></span></p>
       <p class="m-from"></p>
-      <p class="m-masked">Account numbers and IDs stay masked here. Open the full console for the whole email or document.</p>
+      <p class="m-masked">Account numbers and HKIDs remain masked here. Open the full officer console for full email context.</p>
     </section>
-    <label class="m-note">Note for the audit log (optional)<input placeholder="e.g. called the client to confirm"></label>
+    <label class="m-note">Officer note for audit log (optional)<input placeholder="e.g. Called client on registered number"></label>
     <div class="m-btns">
-      <button class="btn reject">Reject</button>
-      <button class="btn approve">Approve</button>
+      <button type="button" class="btn reject">Reject</button>
+      <button type="button" class="btn approve">Approve</button>
     </div>
   </article>
 </template>

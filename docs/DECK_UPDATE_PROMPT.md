@@ -4,8 +4,8 @@ You are editing the SentinelHK pitch deck so that every claim matches the protot
 
 ## Files
 
-- Original deck: `/Users/fostiernicolas/Downloads/SentinelHK pitch deck.pptx`. **Never modify it.** Work on a copy named `SentinelHK pitch deck v2.pptx` in the same folder.
-- Repository: `/Users/fostiernicolas/Downloads/sentinelhk`. Read `README.md`, `docs/RESEARCH.md`, `docs/REDTEAM_REPORT.md` and `sentinelhk/regmap.py` before writing any copy.
+- Original deck: `SentinelHK pitch deck.pptx`. **Never modify it.** Work on a copy named `SentinelHK pitch deck v2.pptx` in the same folder.
+- Repository: `sentinelhk`. Read `README.md`, `docs/RESEARCH.md`, `docs/REDTEAM_REPORT.md` and `sentinelhk/regmap.py` before writing any copy.
 - The deck has 10 slides, and **every slide is a single full-bleed PNG with no editable text**: slide N is `ppt/media/image-N-1.png`, 3840×2160. To change a slide you replace its PNG.
 
 ## Method

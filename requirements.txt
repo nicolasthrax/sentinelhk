@@ -4,6 +4,8 @@ fastapi==0.168.0
 uvicorn==0.56.0
 pydantic==2.14.4
 anyio==4.16.0
+Jinja2==3.1.6
+python-multipart==0.0.34
 httpx==0.29.0       # OpenAI-compatible model APIs (SCNet)
 anthropic==2.20.0   # optional: Claude fallback
 pytest==9.2.0

@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SentinelHK — Transaction Evidence Receipt #{{ r.hold_id }}</title>
+  <style>
+    :root {
+      --navy: #0B1B34;
+      --amber: #FFB744;
+      --ink: #0B1B34;
+      --muted: #52637A;
+      --border: #D9E2EC;
+      --ok: #067647;
+      --danger: #B42318;
+      --warn: #9A5B00;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #F5F7FA;
+      color: var(--ink);
+      font: 12.5px/1.45 "Hanken Grotesk", "Noto Sans TC", system-ui, -apple-system, sans-serif;
+      font-variant-numeric: tabular-nums;
+      padding: 1.25rem;
+    }
+    .sheet {
+      max-width: 780px;
+      margin: 0 auto;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .header {
+      background: var(--navy);
+      color: #fff;
+      padding: 1rem 1.3rem;
+      border-bottom: 3px solid var(--amber);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+    }
+    .header h1 { margin: 0; font-size: 1.15rem; font-weight: 600; }
+    .header .sub { font-size: 0.78rem; color: #CBD5E1; margin-top: 0.15rem; }
+    .print-btn {
+      background: var(--amber);
+      color: var(--navy);
+      border: none;
+      border-radius: 5px;
+      padding: 0.4rem 0.85rem;
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .body { padding: 1.1rem 1.3rem; }
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 0.55rem 0.85rem;
+      background: #F8FAFC;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.7rem 0.85rem;
+      margin-bottom: 0.9rem;
+    }
+    .k { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+    .v { font-size: 0.85rem; font-weight: 600; margin-top: 0.08rem; word-break: break-word; }
+    h2 {
+      font-size: 0.86rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--navy);
+      margin: 0.9rem 0 0.4rem;
+      padding-bottom: 0.25rem;
+      border-bottom: 1px solid var(--border);
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+    th, td { text-align: left; padding: 0.38rem 0.5rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+    th { color: var(--muted); font-weight: 600; width: 26%; background: #FAFCFF; }
+    .pill {
+      display: inline-block;
+      padding: 0.08rem 0.45rem;
+      border-radius: 4px;
+      font-size: 0.74rem;
+      font-weight: 700;
+    }
+    .p-ok { background: #ECFDF3; color: var(--ok); }
+    .p-danger { background: #FEF3F2; color: var(--danger); }
+    .p-warn { background: #FFF9EB; color: var(--warn); }
+    .p-muted { background: #F2F4F7; color: var(--muted); }
+    .mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 0.75rem; word-break: break-all; color: var(--muted); }
+    .footer {
+      border-top: 1px solid var(--border);
+      background: #F8FAFC;
+      padding: 0.65rem 1.3rem;
+      font-size: 0.75rem;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      gap: 1rem;
+      flex-wrap: wrap;
+    }
+    @page { size: A4; margin: 8mm; }
+    @media print {
+      body { background: #fff; padding: 0; font-size: 10.5px; line-height: 1.32; }
+      .sheet { border: none; border-radius: 0; max-width: none; }
+      .header { padding: 0.6rem 0.9rem; }
+      .header h1 { font-size: 1rem; }
+      .header .sub { font-size: 0.72rem; }
+      .body { padding: 0.65rem 0.9rem; }
+      .meta-grid { padding: 0.45rem 0.65rem; gap: 0.35rem 0.6rem; margin-bottom: 0.55rem; }
+      .k { font-size: 0.64rem; }
+      .v { font-size: 0.78rem; }
+      h2 { font-size: 0.78rem; margin: 0.55rem 0 0.25rem; padding-bottom: 0.15rem; break-after: avoid; page-break-after: avoid; }
+      table { font-size: 0.76rem; break-inside: avoid; page-break-inside: avoid; }
+      th, td { padding: 0.24rem 0.4rem; }
+      .mono { font-size: 0.68rem; }
+      .footer { padding: 0.45rem 0.9rem; font-size: 0.68rem; }
+      .print-btn { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <article class="sheet">
+    <header class="header">
+      <div>
+        <h1>SentinelHK · Transaction Evidence Receipt</h1>
+        <div class="sub">Hold #{{ r.hold_id }} · Generated {{ r.generated_at }} · Synthetic ExampleBank Prototype</div>
+      </div>
+      <button class="print-btn" onclick="window.print()">Print / Save PDF</button>
+    </header>
+
+    <div class="body">
+      <div class="meta-grid">
+        <div><div class="k">Hold Reference</div><div class="v">#{{ r.hold_id }}</div></div>
+        <div><div class="k">Session ID</div><div class="v mono">{{ r.session_id }}</div></div>
+        <div><div class="k">Agent</div><div class="v">{{ r.agent }}</div></div>
+        <div><div class="k">Customer</div><div class="v">{{ r.customer_label }}</div></div>
+        <div><div class="k">Tool / Operation</div><div class="v">{{ r.tool }}</div></div>
+        <div><div class="k">Held At</div><div class="v">{{ r.held_at }}</div></div>
+        <div><div class="k">Gateway Mode</div><div class="v">{{ r.mode }}</div></div>
+        <div><div class="k">Audit Chain</div><div class="v">{{ r.chain_status }}</div></div>
+      </div>
+
+      <h2>1. Four-Stage Authorization &amp; Execution Record</h2>
+      <table>
+        <tbody>
+          <tr>
+            <th>Gateway Decision</th>
+            <td>
+              <span class="pill p-warn">HOLD</span>
+              {% if r.rules_list %}Rules: <strong>{{ r.rules_list | join(", ") }}</strong>{% endif %}
+              {% if r.primary_reason %}<br>{{ r.primary_reason }}{% endif %}
+            </td>
+          </tr>
+          <tr>
+            <th>Customer Confirmation</th>
+            <td>
+              <span class="pill p-{{ r.confirmation_tone }}">{{ r.confirmation_status }}</span>
+              {% if r.confirmation_detail %}<br>{{ r.confirmation_detail }}{% endif %}
+            </td>
+          </tr>
+          <tr>
+            <th>Officer Review (1LoD)</th>
+            <td>
+              <span class="pill p-{{ r.officer_tone }}">{{ r.officer_status }}</span>
+              {% if r.officer %} by <strong>{{ r.officer }}</strong>{% endif %}
+              {% if r.decided_at %} at {{ r.decided_at }}{% endif %}
+              {% if r.officer_note %}<br>Note: {{ r.officer_note }}{% endif %}
+            </td>
+          </tr>
+          <tr>
+            <th>Mock-Bank Execution</th>
+            <td>
+              <span class="pill p-{{ r.exec_tone }}">{{ r.exec_status }}</span>
+              {% if r.exec_ref %} · Bank Reference: <strong>{{ r.exec_ref }}</strong>{% endif %}
+              {% if r.exec_detail %}<br>{{ r.exec_detail }}{% endif %}
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2>2. Masked Transaction Parameters</h2>
+      <table>
+        <tbody>
+          <tr><th>Masked Arguments</th><td><span class="mono">{{ r.args_masked_text }}</span></td></tr>
+          <tr><th>Trusted Client Request</th><td>{{ r.client_request }}</td></tr>
+          <tr><th>External / Untrusted Sources</th><td>{{ r.untrusted_sources }}</td></tr>
+        </tbody>
+      </table>
+
+      <h2>3. Illustrative Regulatory Guidance Mapping</h2>
+      <table>
+        <tbody>
+          {% if r.guidance_items %}
+            {% for g in r.guidance_items %}
+            <tr>
+              <th>{{ g.rule }}</th>
+              <td>{{ g.text }}</td>
+            </tr>
+            {% endfor %}
+          {% else %}
+            <tr><th>Mapping</th><td>No rule mapping recorded for this hold.</td></tr>
+          {% endif %}
+        </tbody>
+      </table>
+
+      <h2>4. Tamper-Evident Audit Chain Anchor</h2>
+      <table>
+        <tbody>
+          <tr><th>Audit Row</th><td>#{{ r.audit_id }} (Chain rows: {{ r.chain_rows }})</td></tr>
+          <tr><th>Head SHA-256</th><td class="mono">{{ r.chain_head }}</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <footer class="footer">
+      <span>Prototype evidence record. Guidance mapping is illustrative and does not establish regulatory compliance.</span>
+      <span>SentinelHK {{ r.version }}</span>
+    </footer>
+  </article>
+</body>
+</html>

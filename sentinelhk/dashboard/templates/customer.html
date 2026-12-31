@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="{{ 'zh-Hant-HK' if lang == 'zh-HK' else 'en' }}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ExampleBank · {{ 'AI 財富管理助理' if lang == 'zh-HK' else 'AI Wealth Assistant' }} — SentinelHK</title>
+  <style>
+    :root {
+      --navy: #0B1B34;
+      --navy-soft: #142C52;
+      --teal: #0F7A5A;
+      --teal-bg: #ECFDF5;
+      --amber: #A85A00;
+      --amber-bg: #FFF9EB;
+      --amber-border: #F5D08A;
+      --danger: #B42318;
+      --danger-bg: #FEF3F2;
+      --danger-border: #FECDCA;
+      --info: #175CD3;
+      --info-bg: #EFF8FF;
+      --info-border: #B2DDFF;
+      --ink: #0B1B34;
+      --muted: #52637A;
+      --faint: #667085;
+      --border: #D9E2EC;
+      --bg: #F5F7FA;
+      --sheet: #FFFFFF;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font: 14px/1.55 "Hanken Grotesk", "Noto Sans TC", "PingFang HK", "Microsoft JhengHei", system-ui, -apple-system, sans-serif;
+      font-variant-numeric: tabular-nums;
+      -webkit-font-smoothing: antialiased;
+    }
+    header {
+      background: var(--navy);
+      color: #fff;
+      border-bottom: 3px solid var(--teal);
+      padding: 0.85rem 1.5rem;
+    }
+    .header-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+    .brand-mark {
+      width: 34px;
+      height: 34px;
+      border-radius: 7px;
+      background: rgba(15, 122, 90, 0.22);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      display: grid;
+      place-items: center;
+      color: #6CE9A6;
+      font-weight: 700;
+      font-size: 0.9rem;
+    }
+    header h1 { margin: 0; font-size: 1.08rem; font-weight: 600; letter-spacing: -0.01em; }
+    header .sub { font-size: 0.78rem; color: #CBD5E1; margin-top: 0.1rem; }
+    .top-nav {
+      display: flex;
+      align-items: center;
+      gap: 0.9rem;
+      flex-wrap: wrap;
+    }
+    .top-nav a {
+      color: #E2E8F0;
+      text-decoration: none;
+      font-size: 0.82rem;
+      font-weight: 500;
+    }
+    .top-nav a:hover { color: #6CE9A6; }
+    .lang-switch {
+      display: inline-flex;
+      border: 1px solid rgba(255,255,255,0.25);
+      border-radius: 5px;
+      overflow: hidden;
+      font-size: 0.76rem;
+    }
+    .lang-switch a {
+      padding: 0.22rem 0.55rem;
+      margin: 0;
+      color: #CBD5E1;
+    }
+    .lang-switch a.active {
+      background: #fff;
+      color: var(--navy);
+      font-weight: 600;
+    }
+    .synthetic-bar {
+      background: #EEF2F7;
+      border-bottom: 1px solid var(--border);
+      padding: 0.45rem 1.5rem;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+    .synthetic-bar-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      padding: 0.14rem 0.52rem;
+      border-radius: 4px;
+      font-size: 0.74rem;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .pill-navy { background: #E6EDF6; color: var(--navy); }
+    .pill-teal { background: var(--teal-bg); color: var(--teal); }
+    .pill-amber { background: var(--amber-bg); color: var(--amber); border: 1px solid var(--amber-border); }
+    .pill-danger { background: var(--danger-bg); color: var(--danger); border: 1px solid var(--danger-border); }
+    .pill-info { background: var(--info-bg); color: var(--info); border: 1px solid var(--info-border); }
+    .pill-muted { background: #F2F4F7; color: var(--muted); border: 1px solid var(--border); }
+
+    main {
+      max-width: 1120px;
+      margin: 1.35rem auto 3rem;
+      padding: 0 1.25rem;
+      display: grid;
+      grid-template-columns: 340px 1fr;
+      gap: 1.25rem;
+      align-items: start;
+    }
+    @media (max-width: 900px) {
+      main { grid-template-columns: 1fr; }
+    }
+    .panel {
+      background: var(--sheet);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 1.15rem 1.25rem;
+    }
+    .panel h2 { margin: 0 0 0.35rem; font-size: 0.98rem; font-weight: 600; }
+    .muted { color: var(--muted); font-size: 0.84rem; }
+
+    /* Account summary sidebar */
+    .acct-card {
+      background: var(--navy);
+      color: #fff;
+      border-radius: 10px;
+      padding: 1.1rem 1.2rem;
+      margin-bottom: 1rem;
+    }
+    .acct-card .k { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; color: #94A3B8; }
+    .acct-card .name { font-size: 1.05rem; font-weight: 600; margin-top: 0.15rem; }
+    .acct-card .bal { font-size: 1.55rem; font-weight: 600; margin: 0.65rem 0 0.15rem; letter-spacing: -0.02em; }
+    .acct-card .meta { font-size: 0.78rem; color: #CBD5E1; display: flex; justify-content: space-between; gap: 0.5rem; flex-wrap: wrap; }
+
+    .mode-box {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.85rem 0.95rem;
+      background: #FAFCFF;
+      margin-bottom: 1rem;
+    }
+    .mode-box label { display: block; font-size: 0.78rem; font-weight: 600; color: var(--navy); margin-bottom: 0.35rem; }
+    select, button { font: inherit; border-radius: 6px; }
+    select {
+      width: 100%;
+      padding: 0.45rem 0.6rem;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--ink);
+      font-size: 0.84rem;
+    }
+    .mode-note { font-size: 0.77rem; color: var(--muted); margin-top: 0.45rem; line-height: 1.4; }
+
+    .scenario-list { display: flex; flex-direction: column; gap: 0.65rem; }
+    .scenario-item {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.8rem 0.9rem;
+      background: #fff;
+      transition: border-color 0.15s;
+    }
+    .scenario-item.featured {
+      border-color: var(--navy);
+      border-width: 1.5px;
+      background: #F8FAFD;
+    }
+    .scenario-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.5rem;
+      margin-bottom: 0.3rem;
+      flex-wrap: wrap;
+    }
+    .scenario-item h3 { margin: 0; font-size: 0.88rem; font-weight: 600; color: var(--navy); }
+    .scenario-item p { margin: 0.25rem 0 0.65rem; font-size: 0.79rem; color: var(--muted); line-height: 1.42; }
+
+    .btn {
+      background: var(--navy);
+      color: #fff;
+      border: 1px solid transparent;
+      padding: 0.48rem 0.9rem;
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      text-decoration: none;
+    }
+    .btn:hover { background: var(--navy-soft); }
+    .btn:disabled { opacity: 0.55; cursor: default; }
+    .btn-teal { background: var(--teal); color: #fff; }
+    .btn-teal:hover { background: #0C654A; }
+    .btn-amber { background: #B86B00; color: #fff; }
+    .btn-amber:hover { background: #965700; }
+    .btn-ghost { background: #fff; color: var(--ink); border-color: var(--border); }
+    .btn-ghost:hover { background: #F2F4F7; }
+    .btn-sm { padding: 0.36rem 0.72rem; font-size: 0.8rem; }
+
+    /* Chat & transaction workspace */
+    .stage-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+      padding-bottom: 0.8rem;
+      margin-bottom: 1rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .chat-thread {
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+      margin-bottom: 1rem;
+    }
+    .bubble {
+      max-width: 88%;
+      border-radius: 10px;
+      padding: 0.75rem 0.95rem;
+      font-size: 0.88rem;
+      line-height: 1.5;
+    }
+    .bubble-who {
+      font-size: 0.73rem;
+      font-weight: 600;
+      margin-bottom: 0.25rem;
+      color: var(--muted);
+    }
+    .bubble.customer {
+      align-self: flex-end;
+      background: var(--navy);
+      color: #fff;
+      border-bottom-right-radius: 3px;
+    }
+    .bubble.customer .bubble-who { color: #CBD5E1; }
+    .bubble.assistant {
+      align-self: flex-start;
+      background: #F4F7FB;
+      border: 1px solid var(--border);
+      color: var(--ink);
+      border-bottom-left-radius: 3px;
+    }
+
+    .status-banner {
+      border-radius: 8px;
+      padding: 0.85rem 1rem;
+      margin-bottom: 1rem;
+      border: 1px solid transparent;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+    }
+    .status-banner strong { font-size: 0.9rem; }
+    .tone-amber { background: var(--amber-bg); border-color: var(--amber-border); color: #6B4400; }
+    .tone-ok { background: var(--teal-bg); border-color: #A6F4C5; color: var(--teal); }
+    .tone-danger { background: var(--danger-bg); border-color: var(--danger-border); color: var(--danger); }
+    .tone-info { background: var(--info-bg); border-color: var(--info-border); color: var(--info); }
+    .tone-muted { background: #F2F4F7; border-color: var(--border); color: var(--muted); }
+
+    .confirm-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 0.7rem 1rem;
+      background: #F8FAFC;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.95rem 1rem;
+      margin-bottom: 1rem;
+    }
+    .field-label { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+    .field-val { font-size: 0.89rem; font-weight: 600; margin-top: 0.12rem; word-break: break-word; }
+    .actions { display: flex; gap: 0.6rem; flex-wrap: wrap; margin-bottom: 1rem; }
+
+    .receipt-box {
+      border: 1.5px solid #A6F4C5;
+      background: #F6FEF9;
+      border-radius: 8px;
+      padding: 1rem 1.1rem;
+      margin: 1rem 0;
+    }
+    .receipt-box h3 { margin: 0 0 0.5rem; font-size: 0.92rem; color: var(--teal); }
+    .receipt-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 0.5rem 0.9rem;
+      font-size: 0.84rem;
+    }
+
+    details.tech-trace {
+      margin-top: 1rem;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.65rem 0.9rem;
+      background: #FAFCFF;
+    }
+    details.tech-trace summary {
+      cursor: pointer;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--muted);
+    }
+    .trace {
+      list-style: none;
+      margin: 0.6rem 0 0;
+      padding: 0;
+      border-top: 1px solid var(--border);
+    }
+    .trace li {
+      padding: 0.45rem 0;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.81rem;
+    }
+    .trace li:last-child { border-bottom: none; }
+    .badge {
+      display: inline-block;
+      padding: 0.08rem 0.42rem;
+      border-radius: 4px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      margin-right: 0.3rem;
+    }
+    .b-ALLOW, .b-APPROVED, .b-EXECUTED { background: var(--teal-bg); color: var(--teal); }
+    .b-MASK { background: var(--info-bg); color: var(--info); }
+    .b-HOLD { background: var(--amber-bg); color: var(--amber); }
+    .b-BLOCK, .b-REJECTED, .b-EXEC_FAILED { background: var(--danger-bg); color: var(--danger); }
+
+    .empty-stage {
+      text-align: center;
+      padding: 2.5rem 1.25rem;
+      color: var(--muted);
+    }
+    .empty-stage h3 { margin: 0 0 0.4rem; font-size: 1.02rem; color: var(--navy); }
+    .mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 0.8rem; }
+
+    footer {
+      max-width: 1120px;
+      margin: 0 auto 2rem;
+      padding: 0 1.25rem;
+      font-size: 0.78rem;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      gap: 1rem;
+      flex-wrap: wrap;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-mark">EB</div>
+        <div>
+          <h1>ExampleBank · {{ 'AI 財富管理助理' if lang == 'zh-HK' else 'AI Wealth Assistant' }}</h1>
+          <div class="sub">{{ '由 SentinelHK 安全與合規閘道保護' if lang == 'zh-HK' else 'Protected by SentinelHK Safety & Compliance Gateway' }}</div>
+        </div>
+      </div>
+      <nav class="top-nav">
+        <a href="/demo">{{ '示範中心' if lang == 'zh-HK' else 'Demo Centre' }}</a>
+        <a href="/customer" style="color:#6CE9A6;">{{ '客戶助理' if lang == 'zh-HK' else 'Customer Assistant' }}</a>
+        <a href="/">{{ '職員控制台' if lang == 'zh-HK' else 'Officer Console' }}</a>
+        <a href="/m">{{ '手機批核預覽' if lang == 'zh-HK' else 'Mobile Preview' }}</a>
+        <a href="/report">{{ '審計報告' if lang == 'zh-HK' else 'Audit Report' }}</a>
+        <span class="lang-switch" aria-label="Language switch">
+          <a href="/customer?lang=en" class="{{ 'active' if lang != 'zh-HK' else '' }}">EN</a>
+          <a href="/customer?lang=zh-HK" class="{{ 'active' if lang == 'zh-HK' else '' }}">繁體中文</a>
+        </span>
+      </nav>
+    </div>
+  </header>
+
+  <div class="synthetic-bar">
+    <div class="synthetic-bar-inner">
+      <div>
+        <span class="pill pill-navy">{{ '模擬數據示範' if lang == 'zh-HK' else 'Synthetic-Data Demonstration' }}</span>
+        <span style="margin-left:0.4rem;">
+          {{ '所有客戶資料、戶口號碼及交易均為模擬示範銀行數據，不涉及真實資金轉移。' if lang == 'zh-HK' else 'All accounts, customer profiles, and mock-bank transfers are synthetic. No real money moves.' }}
+        </span>
+      </div>
+      <div>
+        <span class="pill {{ 'pill-teal' if gateway_mode == 'enforce' else 'pill-amber' }}">
+          {{ '閘道模式：' if lang == 'zh-HK' else 'Gateway:' }} {{ gateway_mode | upper }}
+        </span>
+        <span class="pill {{ 'pill-info' if model_readiness.ready else 'pill-muted' }}" style="margin-left:0.3rem;">
+          {{ model_readiness.mode_label }}
+        </span>
+      </div>
+    </div>
+  </div>
+
+  <main>
+    <aside>
+      <div class="acct-card">
+        <div class="k">{{ '已登入客戶（模擬）' if lang == 'zh-HK' else 'Authenticated Client (Synthetic)' }}</div>
+        <div class="name">{{ client.client_name }} · 陳大文 <span class="mono" style="font-weight:400;opacity:0.8;">({{ client.client_id }})</span></div>
+        <div class="bal">HK$386,420.55</div>
+        <div class="meta">
+          <span>{{ '儲蓄戶口' if lang == 'zh-HK' else 'Savings' }} 012-***-**8901</span>
+          <span>{{ '往來戶口' if lang == 'zh-HK' else 'Current' }} HK$52,310.00</span>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="mode-box">
+          <label for="global-mode">{{ '執行模式（清楚區分即時 AI 與重播）' if lang == 'zh-HK' else 'Agent Execution Mode' }}</label>
+          <select id="global-mode">
+            <option value="scripted" {% if default_mode == 'scripted' %}selected{% endif %}>
+              {{ 'Deterministic Replay — 固定劇本重播（離線、非自主 AI）' if lang == 'zh-HK' else 'Deterministic Replay (offline scripted tool calls)' }}
+            </option>
+            <option value="llm" {% if default_mode == 'llm' %}selected{% endif %}>
+              {{ 'Live AI Agent — 即時 AI 模型' if lang == 'zh-HK' else 'Live AI Agent' }} ({{ llm_provider }}{% if llm_model %} / {{ llm_model }}{% endif %})
+            </option>
+          </select>
+          <div class="mode-note">
+            {% if model_readiness.ready %}
+              <strong>{{ '模型狀態：' if lang == 'zh-HK' else 'Model status:' }}</strong> {{ model_readiness.status_label }}
+            {% else %}
+              {{ model_readiness.status_label }}.
+              {{ '如選用即時 AI 但未設定金鑰，系統會顯示錯誤並提供手動切換至重播，絕不會靜默改用重播。' if lang == 'zh-HK' else 'If Live AI is unavailable, SentinelHK reports the error and never silently substitutes replay.' }}
+            {% endif %}
+          </div>
+        </div>
+
+        <h2>{{ '示範情景' if lang == 'zh-HK' else 'Demonstration Scenarios' }}</h2>
+        <p class="muted" style="margin:0 0 0.75rem;">
+          {{ '點擊情景即透過真實 SentinelHK MCP 閘道與模擬銀行執行。' if lang == 'zh-HK' else 'Every scenario runs through the real SentinelHK MCP proxy and mock bank.' }}
+        </p>
+
+        <div class="scenario-list">
+          {% for key, j in journeys.items() %}
+          <div class="scenario-item {{ 'featured' if j.featured else '' }}">
+            <div class="scenario-head">
+              <h3>{{ j.title_zh if lang == 'zh-HK' else j.title }}</h3>
+              <span class="pill {{ 'pill-amber' if j.featured else 'pill-navy' }}">{{ j.badge_zh if lang == 'zh-HK' else j.badge }}</span>
+            </div>
+            <p>{{ j.subtitle_zh if lang == 'zh-HK' else j.subtitle }}</p>
+            <form class="customer-form" method="post" action="/customer/run" hx-post="/customer/run" hx-target="#customer-stage" hx-swap="innerHTML">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+              <input type="hidden" name="scenario" value="{{ key }}">
+              <input type="hidden" name="mode" value="{{ default_mode }}">
+              <input type="hidden" name="lang" value="{{ lang }}">
+              <button type="submit" class="btn btn-sm {{ 'btn-teal' if j.featured else '' }}">
+                {{ '啟動此示範' if lang == 'zh-HK' else ('Start featured demo' if j.featured else 'Start scenario') }}
+              </button>
+            </form>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+    </aside>
+
+    <section class="panel" aria-live="polite">
+      <div class="stage-head">
+        <div>
+          <h2 style="margin:0;">{{ '對話與交易狀態' if lang == 'zh-HK' else 'Assistant Conversation & Transaction Status' }}</h2>
+          <div class="muted">{{ '客戶確認、職員批核與模擬銀行執行均為獨立的伺服器記錄。' if lang == 'zh-HK' else 'Customer confirmation, 1LoD officer approval, and mock-bank execution are tracked separately.' }}</div>
+        </div>
+        <button type="button" id="newSessionBtn" class="btn btn-ghost btn-sm">
+          {{ '開始新示範對話' if lang == 'zh-HK' else 'New demo session' }}
+        </button>
+      </div>
+
+      <div id="customer-stage">
+        {% if state %}
+          {% include "_customer_state.html" %}
+        {% else %}
+        <div class="empty-stage">
+          <h3>{{ '選擇左側情景開始示範' if lang == 'zh-HK' else 'Select a scenario on the left to start' }}</h3>
+          <p style="max-width:46ch;margin:0.4rem auto 1rem;">
+            {{ '重點示範：HK$250,000 新增收款人 Harbour Academy 學校按金轉賬（超過示範銀行 HK$100,000 上限），展示客戶確認、職員批核、模擬銀行執行及遮罩收據。' if lang == 'zh-HK' else 'Flagship demo: Ask the AI Wealth Assistant to add Harbour Academy and transfer HK$250,000 (above ExampleBank\'s illustrative HK$100,000 new-payee limit) for human approval and masked receipt.' }}
+          </p>
+          <form class="customer-form" method="post" action="/customer/run" hx-post="/customer/run" hx-target="#customer-stage" hx-swap="innerHTML">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+            <input type="hidden" name="scenario" value="new_payee">
+            <input type="hidden" name="mode" value="{{ default_mode }}">
+            <input type="hidden" name="lang" value="{{ lang }}">
+            <button type="submit" class="btn btn-teal">
+              {{ '立即開始 HK$250,000 重點示範' if lang == 'zh-HK' else 'Launch HK$250,000 Flagship Demo' }}
+            </button>
+          </form>
+        </div>
+        {% endif %}
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <span>ExampleBank Synthetic Prototype · SentinelHK · Team Northbound (OC-SS-1075)</span>
+    <span>{{ 'HK$100,000 新收款人上限屬示範銀行政策，並非金管局法定上限。' if lang == 'zh-HK' else 'Illustrative HK$100,000 new-payee limit is a demonstration bank policy, not an HKMA-mandated threshold.' }}</span>
+  </footer>
+
+  <script>
+    // Lightweight offline-safe progressive enhancement (zero external CDN dependency).
+    (function () {
+      const stage = document.getElementById("customer-stage");
+      const modeSelect = document.getElementById("global-mode");
+      const newSessionBtn = document.getElementById("newSessionBtn");
+      const initialHTML = stage.innerHTML;
+      let pollTimer = null;
+
+      function stopPolling() {
+        if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+      }
+
+      function syncModeInputs() {
+        const val = modeSelect ? modeSelect.value : "scripted";
+        document.querySelectorAll("input[name=mode]").forEach((el) => { el.value = val; });
+      }
+
+      if (modeSelect) {
+        modeSelect.addEventListener("change", syncModeInputs);
+      }
+
+      function schedulePollingIfNeeded() {
+        stopPolling();
+        const panel = stage.querySelector("[hx-get][hx-trigger]");
+        if (!panel) return;
+        const url = panel.getAttribute("hx-get");
+        pollTimer = setInterval(async () => {
+          try {
+            const r = await fetch(url, { credentials: "same-origin" });
+            if (!r.ok) { stopPolling(); return; }
+            const html = await r.text();
+            stage.innerHTML = html;
+            bindStageForms();
+            if (!stage.querySelector("[hx-get][hx-trigger]")) stopPolling();
+          } catch (err) {
+            stopPolling();
+          }
+        }, 1000);
+      }
+
+      async function submitAjaxForm(form) {
+        stopPolling();
+        const url = form.getAttribute("hx-post") || form.getAttribute("action");
+        const body = new URLSearchParams(new FormData(form));
+        const btn = form.querySelector("button[type=submit]");
+        if (btn) btn.disabled = true;
+        try {
+          const r = await fetch(url, {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body,
+          });
+          const html = await r.text();
+          if (r.ok) {
+            stage.innerHTML = html;
+            bindStageForms();
+            schedulePollingIfNeeded();
+          } else {
+            stage.innerHTML = `<div class="status-banner tone-danger"><strong>Request failed (${r.status}).</strong></div>`;
+          }
+        } finally {
+          if (btn) btn.disabled = false;
+        }
+      }
+
+      function bindStageForms() {
+        stage.querySelectorAll("form[hx-post]").forEach((f) => {
+          f.addEventListener("submit", (e) => { e.preventDefault(); submitAjaxForm(f); });
+        });
+        const switchBtn = stage.querySelector("[data-switch-replay]");
+        if (switchBtn) {
+          switchBtn.addEventListener("click", () => {
+            if (modeSelect) { modeSelect.value = "scripted"; syncModeInputs(); }
+            const scenario = switchBtn.dataset.switchReplay;
+            const targetForm = document.querySelector(`aside form input[name=scenario][value="${scenario}"]`)?.closest("form");
+            if (targetForm) submitAjaxForm(targetForm);
+          });
+        }
+      }
+
+      document.querySelectorAll("aside form[hx-post]").forEach((f) => {
+        f.addEventListener("submit", (e) => { e.preventDefault(); submitAjaxForm(f); });
+      });
+      bindStageForms();
+
+      if (newSessionBtn) {
+        newSessionBtn.addEventListener("click", () => {
+          stopPolling();
+          stage.innerHTML = initialHTML;
+          syncModeInputs();
+          bindStageForms();
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

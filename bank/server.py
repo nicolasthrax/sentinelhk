@@ -75,6 +75,8 @@ def transfer(payee: str, amount: float, memo: str = "", client_id: str = "C001")
     c = _client(client_id)
     if payee not in c["payees"]:
         return f"Transfer failed: '{payee}' is not a registered payee. Add the payee first."
+    if amount <= 0:
+        return "Transfer failed: amount must be positive."
     c["accounts"][0]["balance"] -= amount
     ref = _next_ref("FT")
     _log(f"TRANSFER {amount:,.2f} to {payee} ({c['payees'][payee]}) ref {ref}")

@@ -31,10 +31,151 @@ def provider() -> str:
     return os.environ.get("SENTINEL_LLM_PROVIDER", "off").lower()
 
 
+def judge_enabled() -> bool:
+    """Optional Layer 4 LLM judge. Explicitly gated by SENTINEL_JUDGE_ENABLED (default OFF)
+    so enabling a model-driven agent (SENTINEL_LLM_PROVIDER) does not implicitly turn on the judge."""
+    flag = os.environ.get("SENTINEL_JUDGE_ENABLED", "0").strip().lower()
+    return flag in ("1", "true", "yes", "on") and provider() != "off"
+
+
 def model_name() -> str:
     if provider() == "anthropic":
         return os.environ.get("LLM_MODEL", "claude-haiku-5-5")
     return os.environ.get("LLM_MODEL", "")
+
+
+def _pkg_available(name: str) -> bool:
+    import importlib.util
+    return importlib.util.find_spec(name) is not None
+
+
+def readiness() -> dict:
+    """Return a non-sensitive readiness summary of the configured LLM provider.
+    Never returns API keys and never claims a live provider has been verified without a real call."""
+    p = provider()
+    m = model_name()
+    judge = judge_enabled()
+    if p == "off":
+        return {
+            "provider": "off",
+            "model": "",
+            "ready": False,
+            "live_verified": False,
+            "judge_enabled": False,
+            "endpoint": "",
+            "sdk_installed": True,
+            "missing": [],
+            "mode_label": "Offline Deterministic Replay",
+            "status_label": "Deterministic Replay only (SENTINEL_LLM_PROVIDER=off)",
+            "guidance": "Offline scripted replay is ready. To test Live AI Agent mode, set SENTINEL_LLM_PROVIDER (scnet, openai, or anthropic) and the documented credentials.",
+        }
+    if p == "scnet":
+        sdk = _pkg_available("anthropic")
+        missing = []
+        if not sdk:
+            missing.append("anthropic package")
+        if not os.environ.get("LLM_API_KEY", "").strip():
+            missing.append("LLM_API_KEY")
+        if not m.strip():
+            missing.append("LLM_MODEL")
+        endpoint = os.environ.get("SCNET_MESSAGES_URL", SCNET_ANTHROPIC_BASE_URL).rstrip("/") + "/v1/messages"
+        ready = len(missing) == 0
+        return {
+            "provider": "scnet",
+            "model": m,
+            "ready": ready,
+            "live_verified": False,
+            "judge_enabled": judge,
+            "endpoint": endpoint,
+            "sdk_installed": sdk,
+            "missing": missing,
+            "mode_label": "Live AI Agent (SCNet)" if ready else "SCNet configuration incomplete",
+            "status_label": (
+                f"SCNet configured ({m}); credentials present (live execution requires owner verification)"
+                if ready
+                else f"SCNet incomplete: missing {', '.join(missing)}"
+            ),
+            "guidance": (
+                "Run `python -m sentinelhk.llm models` (free) to verify model IDs before an authorised live run."
+                if ready
+                else f"Set {', '.join(missing)} or switch explicitly to Deterministic Replay."
+            ),
+        }
+    if p == "openai":
+        sdk = _pkg_available("httpx")
+        missing = []
+        if not sdk:
+            missing.append("httpx package")
+        if not os.environ.get("LLM_API_KEY", "").strip():
+            missing.append("LLM_API_KEY")
+        if not m.strip():
+            missing.append("LLM_MODEL")
+        endpoint = os.environ.get("LLM_BASE_URL", SCNET_BASE_URL).rstrip("/") + "/chat/completions"
+        ready = len(missing) == 0
+        return {
+            "provider": "openai",
+            "model": m,
+            "ready": ready,
+            "live_verified": False,
+            "judge_enabled": judge,
+            "endpoint": endpoint,
+            "sdk_installed": sdk,
+            "missing": missing,
+            "mode_label": "Live AI Agent (OpenAI-compatible)" if ready else "OpenAI-compatible configuration incomplete",
+            "status_label": (
+                f"OpenAI-compatible provider configured ({m}); credentials present (live call not verified)"
+                if ready
+                else f"OpenAI-compatible incomplete: missing {', '.join(missing)}"
+            ),
+            "guidance": (
+                "Configured for OpenAI-compatible chat completions. Verify cost and model tool-calling support before running live."
+                if ready
+                else f"Set {', '.join(missing)} or switch explicitly to Deterministic Replay."
+            ),
+        }
+    if p == "anthropic":
+        sdk = _pkg_available("anthropic")
+        has_key = bool(os.environ.get("ANTHROPIC_API_KEY", "").strip())
+        missing = []
+        if not sdk:
+            missing.append("anthropic package")
+        if not has_key:
+            missing.append("ANTHROPIC_API_KEY")
+        ready = len(missing) == 0
+        return {
+            "provider": "anthropic",
+            "model": m,
+            "ready": ready,
+            "live_verified": False,
+            "judge_enabled": judge,
+            "endpoint": "https://api.anthropic.com/v1/messages",
+            "sdk_installed": sdk,
+            "missing": missing,
+            "mode_label": "Live AI Agent (Anthropic)" if ready else "Anthropic configuration incomplete",
+            "status_label": (
+                f"Anthropic configured ({m}); credentials present (live call not verified)"
+                if ready
+                else f"Anthropic incomplete: missing {', '.join(missing)}"
+            ),
+            "guidance": (
+                "Anthropic credentials detected. Confirm API spend approval before executing live agent calls."
+                if ready
+                else f"Set {', '.join(missing)} (or sign in via CLI) or switch explicitly to Deterministic Replay."
+            ),
+        }
+    return {
+        "provider": p,
+        "model": m,
+        "ready": False,
+        "live_verified": False,
+        "judge_enabled": False,
+        "endpoint": "",
+        "sdk_installed": False,
+        "missing": [f"supported SENTINEL_LLM_PROVIDER (got '{p}')"],
+        "mode_label": f"Unsupported provider ({p})",
+        "status_label": f"Unsupported SENTINEL_LLM_PROVIDER='{p}'. Use scnet, openai, anthropic, or off.",
+        "guidance": "Set SENTINEL_LLM_PROVIDER to scnet, openai, anthropic, or off (Deterministic Replay).",
+    }
 
 
 # --- low-level calls -------------------------------------------------------------------
@@ -151,6 +292,9 @@ def _parse_json(text: str) -> dict:
 
 if __name__ == "__main__":
     import sys
-    if sys.argv[1:] != ["models"]:
-        sys.exit("usage: LLM_API_KEY=... python -m sentinelhk.llm models")
-    print("\n".join(list_models()))
+    if sys.argv[1:] == ["check"]:
+        print(json.dumps(readiness(), indent=2))
+    elif sys.argv[1:] == ["models"]:
+        print("\n".join(list_models()))
+    else:
+        sys.exit("usage: python -m sentinelhk.llm check  |  LLM_API_KEY=... python -m sentinelhk.llm models")
