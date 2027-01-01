@@ -5,12 +5,21 @@ offline Deterministic Replay — no paid API calls, no real money), drives the U
 with real Playwright clicks, displays plain-English captions + a persistent
 "SIMULATED" disclosure badge, and converts the recorded video to MP4 via ffmpeg.
 
-Usage:
+To preserve the separately captured external agy/Gemini scene from an existing
+recording without rerunning the model, pass its path (clip boundaries are
+detected from the two hard scene cuts; --agy-start/--agy-end can override):
+
+    .venv/bin/python scripts/record_demo.py \\
+        --agy-source docs/demo/sentinelhk-demo.mp4
+
+Usage (scripted-only):
     .venv/bin/python scripts/record_demo.py
 """
 from __future__ import annotations
 
+import argparse
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -256,18 +265,83 @@ def start_scenario_button(page: Page, scenario_key: str):
     return page.locator(f'aside form:has(input[name="scenario"][value="{scenario_key}"]) button[type="submit"]')
 
 
+def new_recording_page(browser, raw_video_dir: Path):
+    context = browser.new_context(
+        viewport=VIEWPORT,
+        record_video_dir=str(raw_video_dir),
+        record_video_size=VIEWPORT,
+    )
+    context.add_init_script(OVERLAY_INIT_JS)
+    return context, context.new_page()
+
+
+def detect_agy_span(ffmpeg_bin: str, src: Path) -> tuple[float, float]:
+    """Locate the externally captured agy scene between its two hard scene cuts."""
+    res = subprocess.run(
+        [
+            ffmpeg_bin, "-hide_banner", "-i", str(src),
+            "-vf", "select='gt(scene,0.99)',metadata=print",
+            "-an", "-f", "null", "-",
+        ],
+        capture_output=True, text=True,
+    )
+    if res.returncode != 0:
+        raise RuntimeError(f"Could not inspect agy source: {res.stderr[-600:]}")
+    cuts = [float(t) for t in re.findall(r"pts_time:([0-9.]+)", res.stderr)]
+    if len(cuts) < 2:
+        raise RuntimeError("Could not auto-detect agy clip boundaries; pass --agy-start and --agy-end")
+    return cuts[0], cuts[1]
+
+
+def parse_args():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--agy-source", type=Path, help="Existing MP4 containing the external agy/Gemini scene to splice in")
+    ap.add_argument("--agy-start", type=float, default=None, help="Start time (seconds) of agy clip in --agy-source (default: auto-detect)")
+    ap.add_argument("--agy-end", type=float, default=None, help="End time (seconds) of agy clip in --agy-source (default: auto-detect)")
+    args = ap.parse_args()
+    if (args.agy_start is None) != (args.agy_end is None):
+        ap.error("--agy-start and --agy-end must be passed together")
+    return args
+
+
 def main():
+    args = parse_args()
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     ffmpeg_bin = find_ffmpeg()
     chromium_exe = find_chromium_executable()
     print(f"Using Chromium: {chromium_exe or 'Playwright default'}")
     print(f"Using ffmpeg:   {ffmpeg_bin or 'NOT FOUND (will keep webm)'}")
+    if args.agy_source and not ffmpeg_bin:
+        raise RuntimeError("--agy-source requires ffmpeg")
 
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
         db_file = tmp / "demo_video.db"
         raw_video_dir = tmp / "video"
         raw_video_dir.mkdir()
+        agy_clip = None
+        if args.agy_source:
+            src = args.agy_source.resolve()
+            if not src.exists():
+                raise FileNotFoundError(src)
+            agy_start, agy_end = (
+                (args.agy_start, args.agy_end)
+                if args.agy_start is not None
+                else detect_agy_span(ffmpeg_bin, src)
+            )
+            agy_clip = tmp / "agy_clip.mp4"
+            res = subprocess.run(
+                [
+                    ffmpeg_bin, "-y", "-i", str(src),
+                    "-ss", f"{agy_start:.3f}", "-to", f"{agy_end:.3f}",
+                    "-an", "-vf", "fps=25", "-c:v", "libx264", "-preset", "medium",
+                    "-crf", "23", "-pix_fmt", "yuv420p", str(agy_clip),
+                ],
+                capture_output=True, text=True,
+            )
+            if res.returncode != 0:
+                raise RuntimeError(f"Could not extract agy clip: {res.stderr[-600:]}")
+            print(f"Reusing agy clip: {src.name} [{agy_start:.2f}s–{agy_end:.2f}s]")
 
         env = dict(
             os.environ,
@@ -298,29 +372,23 @@ def main():
                 if chromium_exe:
                     launch_kwargs["executable_path"] = chromium_exe
                 browser = p.chromium.launch(**launch_kwargs)
-                context = browser.new_context(
-                    viewport=VIEWPORT,
-                    record_video_dir=str(raw_video_dir),
-                    record_video_size=VIEWPORT,
-                )
-                context.add_init_script(OVERLAY_INIT_JS)
-                page = context.new_page()
+                context, page = new_recording_page(browser, raw_video_dir)
 
                 # ── Scene 1: Demo Centre Overview (~9s) ────────────────────────────────
                 page.goto(f"{BASE}/demo", wait_until="networkidle")
                 set_caption(
                     page,
                     "Intro · SentinelHK",
-                    "<strong>SentinelHK</strong> sits between an AI banking agent and bank tools to check every action before money moves. The <strong>main walkthrough is a scripted replay</strong>; <strong>one scene uses a real AI model</strong>. The <strong>bank and data are simulated</strong>.",
-                    "Scripted replay (main walkthrough) · One scene: real AI model · Simulated bank & data",
+                    "<strong>In this demo</strong>, SentinelHK checks each agent tool call before the simulated bank executes it; the mock bank is independently runnable.",
+                    "Scripted replay · External agy/Gemini scene · Simulated bank & data",
                 )
                 time.sleep(5.5)
                 smooth_scroll(page, 280, 0.8)
                 set_caption(
                     page,
                     "Intro · What is real vs simulated",
-                    "Policy checks, MCP proxy, and SHA-256 audit log are <strong>real</strong>. The <strong>main walkthrough is a scripted replay</strong>; <strong>one scene uses a real AI model</strong>. The <strong>bank and data are simulated</strong>.",
-                    "Scripted replay (main walkthrough) · One scene: real AI model · Simulated bank & data",
+                    "Gateway checks, proxy and SHA-256 chain are <strong>real</strong>. Main walkthrough is scripted; one separate scene uses an external <strong>agy/Gemini</strong> MCP client, not our Live AI path. Bank and data are simulated.",
+                    "Scripted replay · External agy/Gemini scene · Simulated bank & data",
                 )
                 time.sleep(4.5)
 
@@ -379,6 +447,12 @@ def main():
                     "SIMULATED: Mock bank holds payment (no real money)",
                 )
                 time.sleep(5.5)
+                video_a_path = page.video.path()
+                context.close()
+
+                # Start part B after the agy scene boundary (or straight after part A
+                # when recording a scripted-only video).
+                context, page = new_recording_page(browser, raw_video_dir)
 
                 # ── Scene 4: Officer Sign-In & Review (~18s) ───────────────────────────
                 page.goto(f"{BASE}/login", wait_until="networkidle")
@@ -488,32 +562,56 @@ def main():
                 smooth_scroll(page, 380, 0.8)
                 time.sleep(3.5)
 
-                video_path = page.video.path()
+                video_b_path = page.video.path()
                 context.close()
                 browser.close()
 
             elapsed = time.time() - t_start
-            print(f"Raw video recorded in {elapsed:.1f}s -> {video_path}")
+            print(f"Raw videos recorded in {elapsed:.1f}s -> {video_a_path}, {video_b_path}")
 
             if ffmpeg_bin:
+                raw_parts = [Path(video_a_path)]
+                if agy_clip:
+                    raw_parts.append(agy_clip)
+                raw_parts.append(Path(video_b_path))
+
+                normalized_parts = []
+                for i, raw_part in enumerate(raw_parts):
+                    if raw_part == agy_clip:
+                        normalized_parts.append(raw_part)
+                        continue
+                    dst = tmp / f"part_{i}.mp4"
+                    res = subprocess.run(
+                        [
+                            ffmpeg_bin, "-y", "-i", str(raw_part),
+                            "-an", "-vf", "fps=25", "-c:v", "libx264",
+                            "-preset", "medium", "-crf", "23",
+                            "-pix_fmt", "yuv420p", str(dst),
+                        ],
+                        capture_output=True, text=True,
+                    )
+                    if res.returncode != 0:
+                        raise RuntimeError(f"ffmpeg part encode failed: {res.stderr[-600:]}")
+                    normalized_parts.append(dst)
+
+                concat_list = tmp / "concat.txt"
+                concat_list.write_text(
+                    "".join(f"file '{p.resolve().as_posix()}'\n" for p in normalized_parts),
+                    encoding="utf-8",
+                )
                 cmd = [
                     ffmpeg_bin, "-y",
-                    "-i", str(video_path),
-                    "-c:v", "libx264",
-                    "-preset", "medium",
-                    "-crf", "23",
-                    "-pix_fmt", "yuv420p",
+                    "-f", "concat", "-safe", "0", "-i", str(concat_list),
+                    "-c", "copy",
                     "-movflags", "+faststart",
                     str(OUT_MP4),
                 ]
                 res = subprocess.run(cmd, capture_output=True, text=True)
                 if res.returncode != 0:
-                    raise RuntimeError(f"ffmpeg failed: {res.stderr[-600:]}")
+                    raise RuntimeError(f"ffmpeg concat failed: {res.stderr[-600:]}")
                 print(f"Saved MP4: {OUT_MP4} ({OUT_MP4.stat().st_size:,} bytes)")
             else:
-                out_webm = OUT_DIR / "sentinelhk-demo.webm"
-                shutil.copy2(video_path, out_webm)
-                print(f"Saved WebM (ffmpeg not found): {out_webm}")
+                raise RuntimeError("ffmpeg not found; it is required to combine the recording parts")
         finally:
             srv.terminate()
             srv.wait(timeout=5)

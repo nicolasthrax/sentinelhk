@@ -155,7 +155,7 @@ Full methodology and caveats are in [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 
 | Document | Purpose |
 |---|---|
-| [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md) | 3 min 30 sec timed competition presentation script (recorded sample video is 2m28s; see script note) |
+| [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md) | 3 min 30 sec timed competition presentation script (recorded sample video is 2m29s; see script note) |
 | [docs/DEMO_CHECKLIST.md](docs/DEMO_CHECKLIST.md) | Pre-presentation readiness & honesty checklist |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | System diagram, modules, and 4-stage transaction lifecycle |
 | [docs/COMPETITION_EVIDENCE.md](docs/COMPETITION_EVIDENCE.md) | Claim-to-code-to-test-to-demo evidence matrix |

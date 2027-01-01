@@ -1,6 +1,6 @@
 # SentinelHK — 3m 30s Competition Demonstration Script
 
-> **Note on the recorded sample video:** `docs/demo/sentinelhk-demo.mp4` is 2m28s (148 s), not the full 3m30s live script below, and its ~46–76 s real-model scene was captured through an external `agy` MCP client/model (Gemini Helium Medium), not through the repo's `/customer` Live AI Agent provider path. The rest is scripted replay. Re-record a fresh video or fix captions before submission if the video is used as evidence.
+> **Note on the recorded sample video:** `docs/demo/sentinelhk-demo.mp4` is 2m29s (149 s), not the full 3m30s live script below, and its ~47–78 s real-model scene was captured through an external `agy` MCP client/model (Gemini Helium Medium), not through the repo's `/customer` Live AI Agent provider path. That scene is reused from the original capture while the scripted walkthrough was re-recorded offline with corrected intro captions and report wording. The rest is scripted replay.
 
 **Project:** SentinelHK · **Team:** Team Northbound (`OC-SS-1075`)
 **Competition:** Cyberport Hong Kong AI Agents Challenge 2026/2027 (Open Challenge – Student Division)
