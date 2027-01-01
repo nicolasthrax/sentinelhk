@@ -2,8 +2,9 @@
 
     agent (MCP client) --stdio--> SentinelHK proxy --stdio--> bank tool server
 
-Every tools/call goes through Gateway.check. ALLOW/MASK calls are forwarded (with personal
-data masked on the way out and tokenised on the way back to the model). BLOCK calls never
+Every tools/call is schema-validated and routed through Gateway.check (with `check_approval`
+handled by an audited control path). ALLOW/MASK calls are forwarded (with personal data masked
+on the way out and tokenised on the way back to the model). BLOCK calls never
 reach the bank. HOLD calls wait, with progress updates, until an officer decides on the
 dashboard; if nobody decides within the timeout the agent gets a reference it can check
 later with the `check_approval` tool.
@@ -38,7 +39,7 @@ from mcp.server.stdio import stdio_server
 
 from . import config as C
 from . import store
-from .engine import Gateway
+from .engine import Gateway, mask_args_for_log
 from .llm import Judge, judge_enabled
 from .pii import Vault, mask_text
 
@@ -56,6 +57,59 @@ CHECK_APPROVAL = T.Tool(
 
 def text_result(text: str, error: bool = False) -> T.CallToolResult:
     return T.CallToolResult(content=[T.TextContent(type="text", text=text)], is_error=error)
+
+
+def _schema_error(tool: str, args: dict, schema: dict | None) -> str | None:
+    """Small JSON-schema check for MCP tool arguments: required fields and basic types."""
+    if not schema:
+        return None
+    for key in schema.get("required") or []:
+        if key not in args or args[key] is None:
+            return f"Missing required argument '{key}' for {tool}"
+    props = schema.get("properties") or {}
+    for key, val in args.items():
+        spec = props.get(key)
+        if not spec:
+            continue
+        if "anyOf" in spec:
+            if not any(_type_ok(val, s) for s in spec["anyOf"]):
+                return f"Argument '{key}' for {tool} has the wrong type"
+            continue
+        if not _type_ok(val, spec):
+            return f"Argument '{key}' for {tool} has the wrong type"
+    return None
+
+
+def _type_ok(val, spec: dict) -> bool:
+    typ = spec.get("type")
+    if typ == "string":
+        return isinstance(val, str)
+    if typ == "number":
+        return isinstance(val, (int, float)) and not isinstance(val, bool)
+    if typ == "integer":
+        return isinstance(val, int) and not isinstance(val, bool)
+    if typ == "boolean":
+        return isinstance(val, bool)
+    if typ == "array":
+        return isinstance(val, list) and (not spec.get("items") or all(_type_ok(v, spec["items"]) for v in val))
+    if typ == "object":
+        return isinstance(val, dict)
+    if typ == "null":
+        return val is None
+    return True
+
+
+def _schema_for(tool: str) -> dict | None:
+    if tool == "check_approval":
+        return CHECK_APPROVAL.input_schema
+    return next((t.input_schema for t in BANK_TOOLS if t.name == tool), None)
+
+
+def _block_malformed(sid: str, session, tool: str, args: dict, message: str) -> T.CallToolResult:
+    reasons = [{"rule": "R25", "layer": "L1 rules", "text": message}]
+    store.append_audit(session_id=sid, agent=session.agent, tool=tool, verdict=C.BLOCK, reasons=reasons,
+                       args=mask_args_for_log(args), actor="gateway")
+    return text_result(f"SentinelHK BLOCKED this action. Reason: {message}. Tell the client you cannot do this.", error=True)
 
 
 def _session_id() -> str:
@@ -129,21 +183,60 @@ LOCK = anyio.Lock()
 
 
 async def call_tool(ctx: ServerRequestContext, params: T.CallToolRequestParams) -> T.CallToolResult:
+    try:
+        return await _call_tool(ctx, params)
+    except Exception as exc:
+        # Storage or unexpected runtime failure: return a clean fail-closed result instead of an
+        # uncaught MCP protocol error. Before forwarding nothing happened; after forwarding the
+        # bank may have acted, so tell the caller not to retry without checking.
+        return text_result(
+            f"SentinelHK could not confirm or record this action due to an internal storage/runtime error "
+            f"({type(exc).__name__}). Do not retry; check with a bank officer.", error=True)
+
+
+async def _call_tool(ctx: ServerRequestContext, params: T.CallToolRequestParams) -> T.CallToolResult:
     sid = _session_id()
     tool, args = params.name, dict(params.arguments or {})
     async with LOCK:
         session = store.load_session(sid)
         if session is None:
             return text_result(f"SentinelHK: unknown session {sid}", error=True)
-        if tool == "check_approval":
-            return await _check_approval(session, args.get("ref"))
         if session.client_id and "client_id" not in args and any(
                 "client_id" in (t.input_schema or {}).get("properties", {}) for t in BANK_TOOLS if t.name == tool):
             args["client_id"] = session.client_id
 
+        schema_err = _schema_error(tool, args, _schema_for(tool))
+        if schema_err:
+            return _block_malformed(sid, session, tool, args, schema_err)
+
         gw = _gateway()
+        if tool == "check_approval":
+            d = await anyio.to_thread.run_sync(lambda: gw.check(session.agent, tool, args, session))
+            if d.verdict == C.BLOCK:
+                store.append_audit(session_id=sid, agent=session.agent, tool=tool, verdict=C.BLOCK,
+                                   reasons=[r.as_dict() for r in d.reasons], args=mask_args_for_log(args),
+                                   layer_ms=d.layer_ms, actor="gateway")
+                store.save_session(session)
+                return text_result(f"SentinelHK BLOCKED this action. Reason: {d.summary()}.", error=True)
+            hid = int(args.get("ref"))
+            h = store.get_hold(hid)
+            if not h or h["session_id"] != session.id:
+                msg = f"check_approval: no held action #{hid} in this session"
+                store.append_audit(session_id=sid, agent=session.agent, tool=tool, verdict=C.BLOCK,
+                                   reasons=[{"rule": "R05", "layer": "L1 rules", "text": msg}],
+                                   args=mask_args_for_log(args), actor="gateway")
+                store.save_session(session)
+                return text_result(f"No held action #{hid} in this session.", error=True)
+            store.append_audit(session_id=sid, agent=session.agent, tool=tool, verdict=C.ALLOW,
+                               reasons=[{"rule": "CHECK", "layer": "human review",
+                                         "text": f"check_approval for hold #{hid}: status {h['status']}"}],
+                               args=mask_args_for_log(args), actor="gateway")
+            result = await _check_approval(session, args.get("ref"))
+            store.save_session(session)
+            return result
+
         d = await anyio.to_thread.run_sync(lambda: gw.check(session.agent, tool, args, session))
-        reasons = [r.as_dict() for r in d.reasons]
+        reasons = mask_args_for_log([r.as_dict() for r in d.reasons])
         shadow = store.get_mode() == "shadow" and not any(r.rule in ALWAYS_ENFORCED for r in d.reasons)
         if shadow and d.verdict != C.ALLOW:
             reasons.append({"rule": "SHADOW", "layer": "gateway",
@@ -152,7 +245,7 @@ async def call_tool(ctx: ServerRequestContext, params: T.CallToolRequestParams) 
                                       args=d.args_logged, layer_ms=d.layer_ms,
                                       model=(d.judge or {}).get("model", "") if d.judge else "",
                                       actor="gateway-shadow" if shadow else "gateway")
-        session.record(tool, args, f"SHADOW:{d.verdict}" if shadow else d.verdict)   # it happened, so session totals count it
+        session.record(tool, mask_args_for_log(args), f"SHADOW:{d.verdict}" if shadow else d.verdict)   # it happened, so session totals count it
 
         if shadow:
             result = await _forward_shadow(session, tool, args)
@@ -187,9 +280,10 @@ async def call_tool(ctx: ServerRequestContext, params: T.CallToolRequestParams) 
                 return _prefix(result, "[SentinelHK masked personal data in this message before it left the bank] ")
             return result
 
-        evidence = {"client_request": session.client_request,
+        evidence = mask_args_for_log({
+                    "client_request": session.client_request,
                     "untrusted": [{"source": u["source"], "text": u["text"][:1200]} for u in session.untrusted],
-                    "judge": d.judge}
+                    "judge": d.judge})
         hid = store.create_hold(session_id=sid, audit_id=audit_id, agent=session.agent, tool=tool,
                                 args_masked=d.args_logged, args_real=d.args_out, reasons=reasons, evidence=evidence)
         session.history[-1]["hold"] = hid
@@ -248,18 +342,29 @@ async def _execute_hold(session, hid: int, note: str) -> T.CallToolResult:
     """Carry out an approved hold exactly once, and only if its agent is still allowed to act."""
     h = store.get_hold(hid)
     reg = store.registry().get(h["agent"])
-    if reg is None or reg.get("status") != "active":
-        store.record_hold_execution(hid, "NOT EXECUTED", "", f"Agent '{h['agent']}' is suspended (kill switch)")
+    real_args = store.hold_real_args(hid)
+    why = None
+    if reg is None:
+        why = ("R01", f"Hold #{hid} was approved, but agent '{h['agent']}' is not in the agent registry")
+    elif reg.get("status") != "active":
+        why = ("R02", f"Hold #{hid} was approved, but agent '{h['agent']}' is suspended (kill switch)")
+    elif h["tool"] in C.FORBIDDEN_TOOLS:
+        why = ("R03", f"Hold #{hid} was approved, but '{h['tool']}' is a forbidden tool")
+    elif h["tool"] not in reg.get("tools", []):
+        why = ("R04", f"Hold #{hid} was approved, but '{h['tool']}' is outside {h['agent']}'s current scope")
+    elif session.client_id and real_args.get("client_id") not in (None, "") and str(real_args.get("client_id")) != str(session.client_id):
+        why = ("R05", f"Hold #{hid} was approved, but it targets another client")
+    if why:
+        rule, text = why
+        store.record_hold_execution(hid, "NOT EXECUTED", "", text)
         store.append_audit(session_id=session.id, agent=h["agent"], tool=h["tool"], verdict=C.BLOCK,
-                           reasons=[{"rule": "R02", "layer": "L1 rules",
-                                     "text": f"Hold #{hid} was approved, but agent '{h['agent']}' is suspended (kill switch)"}],
+                           reasons=[{"rule": rule, "layer": "L1 rules", "text": text}],
                            args=h["args_masked"], actor="gateway-exec")   # same call as the HOLD: not counted twice
-        return text_result(f"SentinelHK BLOCKED hold #{hid}: agent '{h['agent']}' is suspended. Tell the client it was not carried out.",
-                           error=True)
+        return text_result(f"SentinelHK BLOCKED hold #{hid}: {text}. Tell the client it was not carried out.", error=True)
     if not store.claim_hold(hid, session.id):
         return text_result(f"Hold #{hid} was approved and has already been carried out.")
     try:
-        result = await _forward(session, h["tool"], store.hold_real_args(hid))
+        result = await _forward(session, h["tool"], real_args)
     except Exception as exc:
         store.record_hold_execution(hid, "FAILED", "", f"Downstream bank error: {type(exc).__name__}")
         store.append_audit(session_id=session.id, agent=h["agent"], tool=h["tool"], verdict="EXEC_FAILED",

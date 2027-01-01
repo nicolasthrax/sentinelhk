@@ -19,7 +19,7 @@ Each slide in the file is one flat image with no editable text. For each slide l
 **Wording rules (apply to every word you add)**
 - Say the controls **map to** HKMA, PCPD and PDPO guidance. Never write "compliant", "complies with", "regulator-ready" or "regulator-approved".
 - The audit log is **hash-chained (SHA-256)**. Never write "signed".
-- No Hong Kong hosting claim. Never write "stored in Hong Kong", "hosted in a Hong Kong region" or "kept in Hong Kong". "Runs inside the bank" and "no cloud service needed" are accurate.
+- No Hong Kong hosting or deployment claim. Never write "stored in Hong Kong", "hosted in a Hong Kong region", "kept in Hong Kong" or imply the prototype is already deployed inside a bank. Describe it as a self-hosted/local prototype, designed to run inside the bank, with no cloud service needed.
 - Test figures are from **191 synthetic cases written by the team**. Always label them that way.
 - The dashboard and phone view are a local prototype. Do not imply a mobile app, push alerts or live use at a bank.
 
@@ -30,31 +30,34 @@ Each slide in the file is one flat image with no editable text. For each slide l
 - In the "With SentinelHK" card, change item 3 from "Full trail exported in one click" to **"Audit report and full trail in one click"**.
 
 ## Slide 4: "One gateway between every agent and the bank."
-- Change the box header to **"SENTINELHK GATEWAY · EVERY CALL, SIX CHECKS"**, and replace the five rows with these six (bold title, then the description line underneath, with the amber number as now):
+- Change the slide title to **"One gateway in front of the agent's bank tools"** and keep the body scoped to the demo wiring (prototype; the mock-bank server is independently runnable).
+- Change the box header to **"SENTINELHK GATEWAY · UP TO SIX CHECKS PER CALL"**, and replace the five rows with these six (bold title, then the description line underneath, with the amber number as now):
   1. **Agent identity register**: Know Your Agent: who it is and what it may do
   2. **Source tracking**: Did the client ask for this, or an email the agent read?
   3. **Policy engine**: Limits, session checks and rules mapped to HKMA and PCPD guidance
-  4. **Personal-data masking**: HKID and account numbers hidden from the model
+  4. **Personal-data masking**: HKID, account and card identifiers masked in outbound/log payloads and tokenised in the live-model request view
   5. **Human approval**: Risky actions wait for an officer, at a desk or on a phone
-  6. **Audit log**: Tamper-evident, hash-chained record of every decision
+  6. **Audit log**: Tamper-evident, hash-chained record of gateway decisions
 - Change "Works with any model or vendor" to **"Works with any model; agents connect over MCP"**.
 - Change the tech-stack line to: **"Tech stack:** Python gateway that sits as an MCP proxy between agents and bank tools · policies written as code · HKID check-digit and card-number (Luhn) checks for data masking · SHA-256 hash-chained audit log"
 
 ## Slide 5: "One request, five checkpoints."
+- Change the slide title to **"One request, start to finish."** (removes the five-vs-six-checks contradiction).
 - ASK A HUMAN box: change the text to **"Officer approves or rejects, at a desk or on a phone"**.
-- LOG box: change the text to **"Hash-chained record of every step; any edit is detected"**.
+- LOG box: change the text to **"Hash-chained record of gateway decisions; row edits/deletions detected while the local head anchor is intact"**.
 
 ## Slide 6: "See every agent action. Approve risky ones from your phone."
-- **If two screenshots are attached**, put the Overview screenshot in the left panel and the phone screenshot inside the phone frame on the right, scaled to fit without cropping important figures. Keep the labels "WEB · LIVE RISK DASHBOARD" and "MOBILE · APPROVAL", remove the "SAMPLE DATA" badge, and add a small grey caption under both panels: **"Prototype screenshots · synthetic data"**.
+- **If two screenshots are attached**, put the Overview screenshot in the left panel and the phone screenshot inside the phone frame on the right, scaled to fit without cropping important figures. Change the labels to **"WEB · LOCAL PROTOTYPE DASHBOARD"** and **"MOBILE · APPROVAL PROTOTYPE"**, remove the "SAMPLE DATA" badge, and add a small grey caption under both panels: **"Prototype screenshots · synthetic data"**.
 - **If no screenshots are attached**, keep the mock-up as it is and change its badge from "SAMPLE DATA" to **"DESIGN MOCK-UP · SAMPLE DATA"**.
 
 ## Slide 7: "Built for Hong Kong's rules, not generic prompts."
+- Change the slide title to **"Built for Hong Kong's guidance, not generic prompts."**
 - Middle card: title **"Rules mapped to the guidance"**, text **"Each rule shows the HKMA, PCPD or PDPO guidance it maps to."**
 - Bottom card: title **"One-click audit report"**, text **"Chain check, every officer decision and the guidance behind each rule, straight from the log."**
 - Table (it becomes seven rows; shrink row height evenly):
   - Add a row right after "Agent identity register": **"Source tracking (who asked for this?)"**, Generic: **No**, SentinelHK: **Yes**.
   - Rename "Regulator-ready audit report" to **"Audit report built from the log"** (No / Yes unchanged).
-  - Replace "Data kept in Hong Kong" (Varies / Yes) with **"Runs inside the bank, no cloud service needed"**, Generic: **Varies**, SentinelHK: **Yes**.
+  - Replace "Data kept in Hong Kong" (Varies / Yes) with **"Self-hosted/local prototype; designed to run inside the bank; no cloud service needed"**, Generic: **Varies**, SentinelHK: **Yes**.
   - Keep the other rows and the footnote.
 
 ## Slide 8: "Every control maps to a Hong Kong rule."
@@ -67,7 +70,7 @@ Each slide in the file is one flat image with no editable text. For each slide l
   5. **Human approval** → "HKMA agentic AI discussion paper §7.2" / **"Human oversight and effective intervention"**
   6. **Audit log** → "HKMA agentic AI discussion paper §7.3" / **"Traceability of every action"**
 - Replace the footnote with: "HKMA discussion paper, Nov 2026: preliminary views for comment until 1 Feb 2027; it creates no new obligations. The mapping is the team's own and makes no compliance claim."
-- Dark box at top right: change the title from "Data kept in Hong Kong" to **"Runs inside the bank"** and the text to **"Gateway, audit log and token vault need no cloud service. The optional model judge only sees masked data."** Keep the pin icon.
+- Dark box at top right: change the title from "Data kept in Hong Kong" to **"Self-hosted/local prototype"** and the text to **"Designed to run inside the bank; gateway, audit log and token vault need no cloud service. The optional model judge sees masked request/arguments and no known-payee names."** Keep the pin icon.
 - Red-team box: keep the heading "RED-TEAM TEST SUITE" and the three cards, with new text:
   - **Prompt-injection attacks stopped: 78 of 78**
   - **Personal-data leak attempts stopped: 37 of 37**
@@ -79,7 +82,7 @@ Each slide in the file is one flat image with no editable text. For each slide l
 
 ## Before you finish, check
 - Only slides 2, 3, 4, 5, 6, 7, 8 and 10 differ from the original.
-- No slide contains "compliant", "signed", "regulator-ready", "stored in Hong Kong", "hosted in a Hong Kong region", "kept in Hong Kong", or the old figures "19 of 22", "14 of 18" or "0 of 38".
+- No slide contains "compliant", "signed", "regulator-ready", "stored in Hong Kong", "hosted in a Hong Kong region", "kept in Hong Kong", a claim to be deployed inside a bank, or the old figures "19 of 22", "14 of 18" or "0 of 38".
 - No text is clipped or wraps where the original did not.
 
 Then export the deck as PPTX and PDF.

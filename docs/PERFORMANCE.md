@@ -34,7 +34,7 @@ This report documents **actual measured performance** collected on the local pro
 
 ## 3. Separating Gateway Processing vs. Application & External Latency
 
-1. **Gateway policy evaluation (`< 0.5 ms` p50/p95):** Deterministic rules (L0–L3, L5) add sub-millisecond overhead per tool call. (On the 191-case internal synthetic regression suite documented in `docs/REDTEAM_REPORT.md`, median/p95 across all 214 calls was `0.170 ms / 0.443 ms`; the `0.46 ms` figure above reflects the heavier `new_payee` transfer check specifically.)
+1. **Gateway policy evaluation (`< 0.5 ms` p50/p95):** Deterministic rules (applicable layers by tool/risk) add sub-millisecond overhead per tool call. (The stored 2026-12-24 red-team run in `docs/redteam_results.json` recorded `0.170 ms / 0.443 ms` median/p95 across 214 calls; an audit rerun in a different environment measured `0.461 ms / 1.574 ms` p50/p95, so treat both as environment-dependent prototype measurements. The `0.46 ms` benchmark figure above reflects the heavier `new_payee` transfer check specifically.)
 2. **MCP stdio subprocess spawn (`~550–670 ms`):** In the local demo architecture, each customer run spawns fresh Python stdio subprocesses (`sentinelhk.proxy` and `bank.server`). In a persistent server deployment (e.g., long-lived MCP streamable HTTP / pooled service), per-session process startup would not recur on every request.
 3. **Hold-poll interval (`~500 ms`):** `sentinelhk/proxy.py` polls SQLite every `0.5 s` (`await anyio.sleep(0.5)`) while waiting for an officer decision, which explains why `officer_decision_to_customer_completed` clusters around `513 ms` median.
 4. **Excluded latencies:**

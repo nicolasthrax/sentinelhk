@@ -102,7 +102,7 @@ def build_html(now: datetime | None = None, session_id: str | None = None) -> st
     if chain["ok"]:
         chain_html = (
             f'<p class="ok"><b>Intact.</b> All {chain["rows"]} rows in the database were recomputed and every SHA-256 hash matches. '
-            f'The latest hash also matches the head anchor saved outside the database.</p>'
+            f'The latest hash also matches the head anchor saved beside the database (local prototype file).</p>'
             f'<p class="mono">Head hash: {_e(chain.get("head", ""))}</p>'
         )
     else:
@@ -256,7 +256,7 @@ Illustrative mapping to Hong Kong guidance. This prototype does not constitute r
 
 <h2>1. Audit Log Integrity</h2>
 {chain_html}
-<p class="meta">Each row stores a SHA-256 hash of its canonical fields and the previous row's hash, anchored outside SQLite. The log is hash-chained, not digitally signed.</p>
+<p class="meta">Each row stores a SHA-256 hash of its canonical fields and the previous row's hash; the head hash sits in a local anchor file beside the SQLite database (prototype; detects row edits/deletions while the anchor file is intact). The log is hash-chained, not digitally signed.</p>
 
 <h2>2. Decisions by Agent</h2>
 <table><thead><tr><th>Agent</th><th>Allowed</th><th>Masked</th><th>Held</th><th>Blocked</th><th>Total</th><th>In shadow mode</th></tr></thead>

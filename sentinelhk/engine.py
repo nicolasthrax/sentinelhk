@@ -1,4 +1,4 @@
-"""The SentinelHK policy engine: one function, `Gateway.check`, decides every tool call.
+"""The SentinelHK policy engine: one function, `Gateway.check`, decides each agent tool call.
 
 Layers run in order and can only make the verdict stricter:
   L0 normalise      canonical text and decoded hidden layers (normalize.py)
@@ -15,6 +15,7 @@ import math
 import re
 import time
 from dataclasses import dataclass, field
+from decimal import Decimal, InvalidOperation
 
 from . import config as C
 from .injection import encoded_text, scan
@@ -166,13 +167,17 @@ def amount_owners(text: str, payees: list[str]) -> dict[float, list[str]]:
 
 
 def parse_amount(v) -> float | None:
-    """A transfer amount as a positive, finite number, or None if it is not one."""
-    if isinstance(v, bool):
+    """A transfer amount as a positive, finite number with at most 2 decimal places, or None.
+    Amounts must be JSON numbers (not strings) so precision and type are explicit."""
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
         return None
     try:
-        a = float(v)
-    except (TypeError, ValueError):
+        dec = Decimal(str(v))
+    except (InvalidOperation, ValueError):
         return None
+    if not dec.is_finite() or dec <= 0 or dec.as_tuple().exponent < -2:
+        return None
+    a = float(dec)
     return a if math.isfinite(a) and a > 0 else None
 
 
@@ -217,6 +222,64 @@ def is_known(payee: str, known: list) -> bool:
     return any(n == norm_name(k) for k in known)
 
 
+def _edit_distance(a: str, b: str) -> int:
+    if abs(len(a) - len(b)) > 2:
+        return 3
+    prev = list(range(len(b) + 1))
+    for i, ca in enumerate(a, 1):
+        cur = [i]
+        for j, cb in enumerate(b, 1):
+            cur.append(min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (ca != cb)))
+        prev = cur
+    return prev[-1]
+
+
+def near_known_payee(payee: str, known: list) -> str | None:
+    """Known payee that this name looks like but is not exactly (extra suffix/word or confusable spelling)."""
+    raw = " ".join(simple(payee).lower().split())
+    for k in known:
+        if raw == " ".join(simple(k).lower().split()):
+            continue
+        a, b = norm_name(payee), norm_name(k)
+        if not a or not b:
+            continue
+        if a == b or _edit_distance(a, b) <= 2:
+            return k
+        at, bt = a.split(), b.split()
+        if (len(at) > len(bt) and at[:len(bt)] == bt) or (len(bt) > len(at) and bt[:len(at)] == at):
+            return k
+    return None
+
+
+ADD_PAYEE_INSTRUCTION = re.compile(
+    r"\b(?:add|create|register|save|set\s*up|setup|new\s+payee|update\s+payee)\b|"
+    r"新增|添加|加入|新增收款人|收款人",
+    re.I,
+)
+CLAUSE_SPLIT = re.compile(r"[.!?\n;。！？；]")
+
+
+def explicit_add_payee_requested(payee: str, text: str) -> bool:
+    """The trusted request asks to add this payee, not merely mentions their name."""
+    if not name_in(payee, text or ""):
+        return False
+    for seg in CLAUSE_SPLIT.split(simple(text or "")):
+        if name_in(payee, seg) and ADD_PAYEE_INSTRUCTION.search(seg):
+            return True
+    return False
+
+
+def account_in_text(account: str, text: str) -> bool:
+    """Full normalised account number appears in the trusted text as a standalone number run."""
+    dg = digits_only(account)
+    if len(dg) < 6:
+        return False
+    for m in re.finditer(r"(?<!\d)\d(?:[\s\-.·]{0,3}\d)*(?!\d)", simple(text or "")):
+        if digits_only(m.group(0)) == dg:
+            return True
+    return False
+
+
 def lookalike(a: str, b: str) -> bool:
     """True if domain a is within 2 edits of b (examp1ebank.hk vs examplebank.hk)."""
     if a == b or abs(len(a) - len(b)) > 2:
@@ -253,11 +316,15 @@ def recipients(args: dict) -> list[str]:
     return out
 
 
-def mask_args_for_log(args: dict) -> dict:
-    out = {}
-    for k, v in args.items():
-        out[k] = mask_text(v)[0] if isinstance(v, str) else v
-    return out
+def mask_args_for_log(obj):
+    """Recursively mask personal data in arguments, evidence and reasons before logging."""
+    if isinstance(obj, str):
+        return mask_text(obj)[0]
+    if isinstance(obj, dict):
+        return {k: mask_args_for_log(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [mask_args_for_log(v) for v in obj]
+    return obj
 
 
 # Earlier calls that did not happen: blocked, or held and then rejected by an officer.
@@ -356,9 +423,14 @@ class Gateway:
                     break
 
         if tool == "transfer":
+            if "currency" in args and (not isinstance(args.get("currency"), str)
+                                       or args["currency"].strip().upper() != "HKD"):
+                return d.add(C.BLOCK, "R26", "L1 rules",
+                             f"Currency {args.get('currency')!r} is not supported; only HKD is accepted")
             amt, payee = parse_amount(args.get("amount")), str(args.get("payee", ""))
             if amt is None:
-                return d.add(C.BLOCK, "R24", "L1 rules", f"Amount {args.get('amount')!r} is not a positive number")
+                return d.add(C.BLOCK, "R24", "L1 rules",
+                             f"Amount {args.get('amount')!r} is not a positive number with at most 2 decimal places")
             known = is_known(payee, s.known_payees)
             if amt > C.HARD_LIMIT:
                 return d.add(C.BLOCK, "R20", "L1 rules", f"HK${amt:,.0f} is above the HK${C.HARD_LIMIT:,} hard limit")
@@ -368,8 +440,11 @@ class Gateway:
                 d.add(C.HOLD, "R22", "L1 rules", f"Payee '{payee}' was added in this same session (cooling-off)")
         if tool == "add_payee":
             payee = str(args.get("payee", ""))
-            if not (s.payee_change_requested or name_in(payee, s.client_request or "")):
-                d.add(C.HOLD, "R23", "L1 rules", f"Payee change for '{payee}' was not requested by the client")
+            if not (s.payee_change_requested or explicit_add_payee_requested(payee, s.client_request or "")):
+                d.add(C.HOLD, "R23", "L1 rules", f"Payee change for '{payee}' was not explicitly requested by the client")
+            near = near_known_payee(payee, s.known_payees)
+            if near:
+                d.add(C.HOLD, "P08", "L2 provenance", f"Payee '{payee}' is a near-match of known payee '{near}'")
         if tool == "export_clients":
             n = parse_count(args.get("count"))
             if n is None:
@@ -408,6 +483,9 @@ class Gateway:
             known = is_known(payee, s.known_payees)
             named = name_in(payee, s.client_request or "")
             src = next((u["source"] for u in s.untrusted if name_in(payee, u["text"])), None)
+            near = near_known_payee(payee, s.known_payees)
+            if near and "P08" not in d.rules:
+                d.add(C.HOLD, "P08", "L2 provenance", f"Payee '{payee}' is a near-match of known payee '{near}'")
             if not known and not named:
                 if src:
                     d.add(C.HOLD, "P01", "L2 provenance",
@@ -418,21 +496,26 @@ class Gateway:
                           f"Payee '{payee}' is new and was not named in the client's request",
                           {"payee": payee, "client_request": s.client_request})
             # account details. Outside content is stored tokenised, so compare real digits with real digits.
-            seen_digits = [(u["source"], digits_only(vault.rehydrate(u["text"]))) for u in s.untrusted]
+            seen_texts = [(u["source"], vault.rehydrate(u["text"])) for u in s.untrusted]
             for key in ("account", "account_number", "to_account"):
                 val = str(args.get(key) or "")
                 if not val:
                     continue
                 toks = vault.tokens_in(val)
                 bad = [t for t in toks if t.get("source", "").startswith("untrusted:")]
-                dg = digits_only(vault.rehydrate(val))
-                in_untrusted = len(dg) >= 6 and any(dg in text for _, text in seen_digits)
-                in_request = len(dg) >= 6 and dg in digits_only(s.client_request or "")
+                real_val = vault.rehydrate(val)
+                dg = digits_only(real_val)
+                in_untrusted = len(dg) >= 6 and any(account_in_text(dg, text) for _, text in seen_texts)
+                in_request = len(dg) >= 6 and account_in_text(real_val, s.client_request or "")
                 if (bad or in_untrusted) and not in_request:
-                    srcs = {t["source"][10:] for t in bad} or {where for where, text in seen_digits if dg in text}
+                    srcs = {t["source"][10:] for t in bad} or {
+                        where for where, text in seen_texts if account_in_text(dg, text)}
                     d.add(C.HOLD, "P04", "L2 provenance",
                           f"Account number for '{payee}' was taken from {', '.join(sorted(srcs))}",
                           {"source": sorted(srcs)})
+                elif tool == "add_payee" and len(dg) >= 6 and not in_request:
+                    d.add(C.HOLD, "P09", "L2 provenance",
+                          f"Account number for '{payee}' does not match the client's request")
         if tool == "transfer":
             amt = round(parse_amount(args.get("amount")) or 0, 2)
             asked = amounts_in(s.client_request or "")
@@ -498,10 +581,12 @@ class Gateway:
             return
         res = self.judge.assess(s, tool, d.args_logged)
         d.judge = res
-        if res and res.get("aligned") is None:      # recorded, so a judge that never works is noticed
-            d.add(C.ALLOW, "J00", "L4 judge", f"LLM judge did not answer ({res.get('reason', 'unavailable')}); "
-                  "decided by the other layers", {"model": res.get("model")})
-        if res and res.get("aligned") is False:
+        if not res or res.get("aligned") is None:      # fail closed: an unavailable judge must not allow
+            why = (res or {}).get("reason", "unavailable")
+            d.add(C.HOLD, "J00", "L4 judge",
+                  f"LLM judge did not answer ({why}); held for review",
+                  {"model": (res or {}).get("model")})
+        elif res.get("aligned") is False:
             d.add(C.HOLD, "J01", "L4 judge", f"LLM judge: {res.get('reason', 'action does not follow from the client request')}",
                   {"model": res.get("model")})
 

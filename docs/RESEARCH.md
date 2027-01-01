@@ -29,7 +29,7 @@ Annex A sets out nine principles under three pillars. These are the parts that m
 
 | Section | What it says (paraphrased) | What it means for SentinelHK |
 |---|---|---|
-| 5.2 | Intent-anchored accountability: an agent acts within an approved intent and delegated authority. | Provenance (P01–P07): an action must follow from what the client asked, not from outside content. |
+| 5.2 | Intent-anchored accountability: an agent acts within an approved intent and delegated authority. | Provenance (P01–P09): an action must follow from what the client asked, not from outside content. |
 | 7.1 | A risk-integrated agent harness: deterministic validation checks, limits, approval gates, velocity limits, least privilege. "Critical controls should therefore not depend solely on a model's ability to interpret and follow instructions." An agent should not be able to extend its own authority or modify its own boundary controls. | The gateway itself: rules outside the model, limits, session velocity checks (S01–S06), forbidden tools (R03). |
 | 7.2 | Human oversight and effective intervention. "A formal approval step is not, by itself, meaningful human oversight": the approver needs the substance of the action. A stop mechanism brings an agent to a safe state promptly. Human-on-the-loop and "A.I. versus A.I." monitoring are discussed. | The hold card shows the client's words next to the outside content; the kill switch; shadow mode as a human-on-the-loop pilot; the optional LLM judge. |
 | 7.3 | Traceability: "When software acts, the log replaces the memory and signature of a human actor." Deployments are recorded before production use; suspensions and restorations are recorded. | The hash-chained audit log, with kill-switch and mode changes written to it; the agent registry. |
@@ -47,7 +47,7 @@ The guidance names these risks: extensive access, function creep, inaccurate dat
 - **Ringfence access, with data minimisation.** Per-agent tool scopes. Masking removes fields the tool does not need.
 - **No new purpose without consent; say when human oversight is needed.** Bulk export and sending data to recipients not on file → HOLD or BLOCK.
 - **Least privilege, LLM guardrails, "traceability and auditability".** The audit log is hash-chained and exportable.
-- **Set retention periods.** The log stores masked data only and has a retention setting.
+- **Set retention periods.** The audit log should store masked data only and retain it only as long as needed. Prototype status: identifier patterns are masked in audit arguments/reasons/evidence, but there is no retention schedule or purge feature yet, and server-side session/hold records retain raw request/arguments.
 - **Human-in-the-loop for decisions with a significant impact on individuals.** The HOLD queue.
 - **Test before use and assess continuously.** The red-team suite and before/after report.
 
@@ -58,7 +58,7 @@ The guidance names these risks: extensive access, function creep, inaccurate dat
 What each principle means for the gateway:
 - **DPP1, collection limited to what is necessary.** Mask HKID and account numbers unless the tool needs them.
 - **DPP3, use only for the original purpose.** The press release above confirms that a new purpose needs prescribed consent. This covers outbound email and export to new recipients.
-- **DPP4, security.** The log must not become a new store of personal data, so it keeps masked values only. Masking uses tokens, and the real values stay in a separate vault.
+- **DPP4, security.** The log must not become a new store of personal data, so it should keep masked values only. Prototype status: identifier patterns are masked in audit payloads, while raw session/hold records and the token vault remain in local server-side SQLite tables (not encrypted at rest, and no retention purge yet); production needs encryption, an isolated vault, and retention controls.
 - **HKID code.** Treat HKID numbers as a special identifier: never let a full number leave the bank in email or export.
 
 ### Market size
@@ -68,11 +68,11 @@ What each principle means for the gateway:
 1. Agent registry with an owner and a scope for each agent (HKMA A3).
 2. Deny by default when an agent is unknown or a tool is out of scope (PCPD ringfencing).
 3. Rules enforced outside the model, so a prompt cannot switch them off (HKMA R5).
-4. Masking before the model sees data and before data leaves the bank, using pseudonymous tokens (HKMA R5, DPP4).
+4. Masking identifiers before a live model sees the request view (tokenised server-side) and before data leaves the bank, with partial masking on outbound text and audit payloads (HKMA R5, DPP4).
 5. HOLD with risk-based triggers. The officer sees the reason and the evidence, then approves or rejects (HKMA A2, T7, PCPD).
 6. Per-agent kill switch (HKMA R4).
 7. Every decision logged with time, agent, tool, verdict, reason, rule ID and model version, in a tamper-evident hash chain that can be exported (HKMA R4, PCPD).
-8. Only masked data in logs, with a retention setting (DPP4, PCPD).
+8. Masked identifier data in audit payloads (prototype); a retention schedule and purge are still to implement (DPP4, PCPD).
 9. Adversarial testing with a published method and honest limits (HKMA R4, PCPD).
 
 ---

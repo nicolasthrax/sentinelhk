@@ -8,7 +8,7 @@ Team Northbound · 12 Dec 2026 · the sources are in [RESEARCH.md](RESEARCH.md)
  Client chat / poisoned email
            │
    Demo bank agent (LLM + MCP client)
-           │  every tool call (MCP)
+           │  tool calls via MCP proxy (demo wiring)
 ┌──────────▼──────────────── SentinelHK proxy ────────────────────────────┐
 │ 0 Normalise  NFKC, strip zero-width and Unicode-tag characters,          │
 │              Chinese/full-width/spelled-out digits → ASCII, join digits  │
@@ -24,7 +24,7 @@ Team Northbound · 12 Dec 2026 · the sources are in [RESEARCH.md](RESEARCH.md)
 │              is in context; can raise the verdict to HOLD, never BLOCK   │
 │              on its own, never lower a rule's verdict                    │
 │ 5 Mask       tokenise HKID/account/card/phone both ways (HKID_1 …);     │
-│              the real values stay in a vault inside the bank             │
+│              the real values stay in a server-side vault (local demo)     │
 └──┬───────────────┬─────────────────────┬────────────────────────────────┘
    │ ALLOW/MASK    │ HOLD (call waits)   │ every decision
    ▼               ▼                     ▼

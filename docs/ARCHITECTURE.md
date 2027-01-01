@@ -2,7 +2,7 @@
 
 ## 1. Overview
 
-SentinelHK is an MCP (Model Context Protocol) safety, approval, and audit gateway positioned between banking AI agents and bank core tools. The AI agent cannot invoke mock-bank tools directly; every tool call passes through SentinelHK's deterministic policy pipeline, human-in-the-loop hold workflow, and hash-chained SQLite audit store.
+SentinelHK is an MCP (Model Context Protocol) safety, approval, and audit gateway positioned between banking AI agents and bank core tools. In the demo wiring, the agent connects to mock-bank tools only through SentinelHK, whose deterministic policy pipeline (up to six layers; applicable checks depend on tool and risk), human-in-the-loop hold workflow, and hash-chained SQLite audit store handle the call. Because `bank/server.py` is independently runnable in this prototype, this is process wiring rather than a hard security boundary.
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────┐
@@ -23,6 +23,8 @@ SentinelHK is an MCP (Model Context Protocol) safety, approval, and audit gatewa
         ┌───────────────────────┐         │  - sessions + vault    │
         │   sentinelhk/proxy.py │◀───────▶│  - agents + settings   │
         │   Gateway.check():    │         └────────────────────────┘
+        │   up to 6 layers      │
+        │   (applicable by tool)│
         │   L0 Normalise        │
         │   L1 Identity & Rules │
         │   L2 Provenance       │
@@ -44,13 +46,13 @@ SentinelHK is an MCP (Model Context Protocol) safety, approval, and audit gatewa
 
 | Module | Responsibility |
 |---|---|
-| `sentinelhk/engine.py` | Deterministic policy engine (`Gateway.check`) running layers L0–L5. Produces `ALLOW`, `MASK`, `HOLD`, or `BLOCK` with structured rule IDs (`R01–R41`, `R99`, `P01–P07`, `S01–S06`, `J00–J01`). |
+| `sentinelhk/engine.py` | Deterministic policy engine (`Gateway.check`) applying layers L0–L5 as applicable to the tool and risk (early return on `BLOCK`). Produces `ALLOW`, `MASK`, `HOLD`, or `BLOCK` with structured rule IDs (`R01–R41`, `R99`, `P01–P09`, `S01–S06`, `J00–J01`). |
 | `sentinelhk/normalize.py` | Unicode canonicalisation, invisible tag-character detection, Chinese/spelled-out digit normalisation, and multi-encoding decoding (Base64, hex, URL, ROT13). |
-| `sentinelhk/pii.py` | HKID, HK bank account, and Luhn-validated card detection; reversible token vault (`[ACCT_1]`) for model context and irreversible partial masking (`012-***-**5432`) for outbound text and logs. |
+| `sentinelhk/pii.py` | HKID, HK bank account, and Luhn-validated card detection; reversible token vault (`[ACCT_1]`) for the tokenised live-model request view and tool-call round trip; irreversible partial masking (`012-***-**5432`) for outbound text and audit/log payloads. Raw values remain in server-side session state in this prototype. |
 | `sentinelhk/injection.py` | Prompt-injection pattern scanning across English, Traditional/Simplified Chinese, and Cantonese over decoded text views. |
-| `sentinelhk/proxy.py` | MCP stdio proxy that enforces verdicts, blocks `BLOCK` calls, holds `HOLD` calls with progress updates, executes approved holds exactly once (`claim_hold`), checks agent kill-switch status before execution, and records structured mock-bank outcomes (`SUCCESS`, `FAILED`, `NOT EXECUTED`, `UNKNOWN`). |
-| `sentinelhk/store.py` | SQLite WAL persistence for SHA-256 hash-chained `audit` rows (anchored to `<db>.head.json`), `holds`, server-side customer `confirmations`, structured `transactions`, `sessions`, `agents` registry, and `settings` (enforce vs shadow mode). |
-| `sentinelhk/llm.py` | Swappable LLM adapter (`scnet`, `openai`, `anthropic`, `off`), non-sensitive `readiness()` check, and optional Layer 4 judge (explicitly gated by `SENTINEL_JUDGE_ENABLED`, default OFF). |
+| `sentinelhk/proxy.py` | MCP stdio proxy that validates tool schemas, enforces verdicts, blocks `BLOCK` calls, holds `HOLD` calls with progress updates, routes `check_approval` through an audited control path, executes approved holds at most once (`claim_hold`) after re-checking agent status, tool scope, forbidden-tool status and client binding, and records structured mock-bank outcomes (`SUCCESS`, `FAILED`, `NOT EXECUTED`, `UNKNOWN`). |
+| `sentinelhk/store.py` | SQLite WAL persistence for SHA-256 hash-chained `audit` rows (head anchor in the local `<db>.head.json` file; missing anchor or rows beyond the anchor fail verification), `holds`, server-side customer `confirmations`, structured `transactions`, `sessions`, `agents` registry, and `settings` (enforce vs shadow mode). Audit payloads mask identifier patterns; raw session and held-call data remain server-side without encryption-at-rest or retention purge in this prototype. |
+| `sentinelhk/llm.py` | Swappable LLM adapter (`scnet`, `openai`, `anthropic`, `off`), non-sensitive `readiness()` check, and optional Layer 4 judge (explicitly gated by `SENTINEL_JUDGE_ENABLED`, default OFF; fails closed when unavailable; prompt masks request/untrusted/argument text and withholds known-payee names). |
 | `sentinelhk/regmap.py` | Display-time illustrative mapping from rule IDs to Hong Kong guidance (HKMA Oct 2026 Supervisory Guidance, HKMA Nov 2026 Discussion Paper, PCPD Aug 2026 guidance, PDPO DPPs). |
 | `sentinelhk/report.py` | Printable HTML audit report (`GET /report`, optional `?session_id=...`) and 1-page A4 Transaction Evidence Receipt (`GET /receipt/{hold_id}`). |
 | `sentinelhk/dashboard/` | FastAPI application serving `/demo`, `/customer`, `/`, `/m`, `/login`, `/report`, `/receipt/{hold_id}`, and JSON APIs. |

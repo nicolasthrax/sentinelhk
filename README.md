@@ -2,7 +2,7 @@
 
 **SentinelHK enables banks to deploy AI agents while retaining control over financial actions, customer data, human approval and compliance evidence.**
 
-SentinelHK is an MCP (Model Context Protocol) safety, human-approval, and tamper-evident audit gateway sitting between banking AI agents and bank core tools (payments, customer records, email, and document access). Every tool call is evaluated deterministically (`ALLOW`, `MASK`, `HOLD`, or `BLOCK`) before it can reach the bank.
+SentinelHK is an MCP (Model Context Protocol) safety, human-approval, and tamper-evident audit gateway sitting between banking AI agents and bank core tools (payments, customer records, email, and document access). In the demo wiring, the agent's tool calls pass through the proxy, where `Gateway.check` applies up to six deterministic layers (`ALLOW`, `MASK`, `HOLD`, or `BLOCK`); applicable checks depend on tool and risk. `check_approval` uses a separate audited control path that re-validates agent status, scope and client binding before execution. The mock-bank server is independently runnable in this prototype, so the boundary is process wiring rather than a hard security boundary.
 
 - **Team:** Team Northbound (`OC-SS-1075`)
 - **Competition:** Cyberport Hong Kong AI Agents Challenge 2026/2027 — Open Challenge (Student Division)
@@ -14,7 +14,7 @@ SentinelHK is an MCP (Model Context Protocol) safety, human-approval, and tamper
 
 When a Hong Kong bank connects an AI wealth or service agent to real banking tools, prompt-level guardrails alone are insufficient:
 - An external invoice or spoofed email can silently steer an AI agent to add an unverified payee or redirect statements (indirect prompt injection).
-- High-value new-payee transfers require human oversight, clear separation between **customer confirmation**, **officer approval**, and **actual bank execution**, and an immutable audit trail.
+- High-value new-payee transfers require human oversight, clear separation between **customer confirmation**, **officer approval**, and **actual bank execution**, and a tamper-evident hash-chained audit trail (local prototype anchor).
 - Sensitive Hong Kong identifiers (HKID, account numbers, card numbers) must be masked before leaving the bank or entering model context.
 
 ---
@@ -31,7 +31,7 @@ When a Hong Kong bank connects an AI wealth or service agent to real banking too
         agent/run.py (Deterministic Replay OR Live AI Agent: SCNet / OpenAI / Anthropic)
                                         │ MCP (stdio)
                                         ▼
-      SentinelHK MCP Proxy (sentinelhk/proxy.py) ──▶ Gateway.check():
+      SentinelHK MCP Proxy (sentinelhk/proxy.py) ──▶ Gateway.check() (up to six layers; applicable by tool/risk):
         L0 Normalise → L1 Identity/Rules → L2 Provenance → L3 Session → L4 Opt. Judge → L5 Mask
                                         │
                ┌────────────────────────┴────────────────────────┐
@@ -41,13 +41,13 @@ When a Hong Kong bank connects an AI wealth or service agent to real banking too
                                                      transactions, sessions, agent registry
 ```
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for component details and lifecycle separation.
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for component details and lifecycle separation. In this local prototype, `bank/server.py` is independently runnable; direct bank access is possible outside the demo wiring.
 
 ---
 
 ## Product Screenshots (Captured from Live Local App, Synthetic Data)
 
-| Customer Assistant — HK$250,000 Confirmation Card | Officer Console — Pending Approval (5-Second View) |
+| Customer Assistant — HK$250,000 Confirmation Card | Officer Console — Pending Approval |
 |---|---|
 | ![Customer Assistant](docs/screenshots/01-customer-assistant.png) | ![Pending Approval](docs/screenshots/03-pending-approval.png) |
 
@@ -114,7 +114,7 @@ python -m sentinelhk.cli report > report.html
 SentinelHK clearly distinguishes execution modes in the UI, API (`/api/model/status`), and CLI:
 - **Deterministic Replay (`SENTINEL_LLM_PROVIDER=off`, default):** Offline scripted tool-call sequences replayed through the real MCP proxy and mock bank. Clearly labeled as replay, never as autonomous AI reasoning.
 - **Live AI Agent (`--mode llm` or Live AI mode in `/customer`):** Supports **SCNet** (Anthropic-style Messages endpoint), **OpenAI-compatible** `/chat/completions`, and **Anthropic Claude**. If live model execution fails or is unconfigured, SentinelHK reports the error explicitly and offers a manual switch to Deterministic Replay — it **never silently substitutes replay**.
-- **Optional Layer 4 LLM Judge:** Explicitly gated by `SENTINEL_JUDGE_ENABLED=1` (default **OFF**). Can only raise a verdict to `HOLD`.
+- **Optional Layer 4 LLM Judge:** Explicitly gated by `SENTINEL_JUDGE_ENABLED=1` (default **OFF**). Can only raise a verdict to `HOLD`; it fails closed to `HOLD` when configured but unavailable. Its prompt uses masked request/untrusted/argument text and withholds known-payee names.
 
 Inspect configuration without making any paid API call (see [.env.example](.env.example) for placeholder setup):
 ```bash
@@ -132,7 +132,7 @@ python -m sentinelhk.llm check
 python -m pytest -q
 python -m pytest tests/test_proxy.py -v
 ```
-- **Current result (2026-12-24, macOS arm64, Python 3.12.13):** **164 passed, 0 failed** (including 4 real MCP proxy E2E tests, 12 submission demo tests, and 10 competition-v2 lifecycle & consistency tests). See [docs/FUNCTIONAL_QA_REPORT.md](docs/FUNCTIONAL_QA_REPORT.md).
+- **Current result (2026-12-31, macOS arm64, Python 3.12.13):** **175 passed, 0 failed** (including 5 real MCP proxy E2E tests, 12 submission demo tests, and 11 competition-v2 lifecycle & consistency tests). See [docs/FUNCTIONAL_QA_REPORT.md](docs/FUNCTIONAL_QA_REPORT.md).
 
 ### Internal Synthetic Regression Suite (191 Cases — Author-Written)
 Unchanged from [docs/REDTEAM_REPORT.md](docs/REDTEAM_REPORT.md) (`python -m tests.redteam.run --no-write`):
@@ -155,7 +155,7 @@ Full methodology and caveats are in [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 
 | Document | Purpose |
 |---|---|
-| [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md) | 3 min 30 sec timed competition presentation script |
+| [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md) | 3 min 30 sec timed competition presentation script (recorded sample video is 2m28s; see script note) |
 | [docs/DEMO_CHECKLIST.md](docs/DEMO_CHECKLIST.md) | Pre-presentation readiness & honesty checklist |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | System diagram, modules, and 4-stage transaction lifecycle |
 | [docs/COMPETITION_EVIDENCE.md](docs/COMPETITION_EVIDENCE.md) | Claim-to-code-to-test-to-demo evidence matrix |
@@ -171,4 +171,6 @@ Full methodology and caveats are in [docs/PERFORMANCE.md](docs/PERFORMANCE.md).
 ## Known Limitations & Regulatory Disclaimer
 
 - **Illustrative policy & guidance:** The HK$100,000 new-payee threshold (`R21`) is an **illustrative demonstration bank policy**, not an HKMA-mandated limit. *Illustrative mapping to Hong Kong guidance. This prototype does not constitute regulatory certification or legal advice.*
-- **Local prototype boundaries:** Single-node SQLite, session-level velocity aggregation (not rolling cross-session 24h), env-configured local demo roles (not bank SSO), and responsive web mobile prototype (`/m`, not a native MDM mobile app). See [docs/PILOT_READINESS.md](docs/PILOT_READINESS.md) for the production pilot roadmap.
+- **Local prototype boundaries:** Single-node SQLite, session-level velocity aggregation (not rolling cross-session 24h), env-configured local demo roles (not bank SSO), unauthenticated local read endpoints, independently runnable mock-bank server (demo wiring, not a hard boundary), and responsive web mobile prototype (`/m`, not a native MDM mobile app).
+- **Data-retention boundary:** Identifier patterns (HKID/account/card) are masked in audit arguments, reasons, evidence, model request views, judge prompts and outbound text, and logging masks recursively. Raw customer requests, held-call arguments and the token vault still live in local server-side SQLite tables without encryption-at-rest or a retention/purge schedule; production needs an isolated vault, encryption, and a retention policy.
+- **Execution durability:** Approved holds are re-validated for agent status, tool scope, forbidden-tool status and client binding before execution, but `check_approval` does not re-run every policy layer on stored args, hold decision/audit writes and execution claims are not yet a single atomic outbox, and there is no cross-process idempotency key for retried logical instructions. See [docs/PILOT_READINESS.md](docs/PILOT_READINESS.md) for the production pilot roadmap.

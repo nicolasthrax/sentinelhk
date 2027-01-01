@@ -105,6 +105,7 @@ def test_approved_hold_runs_once_and_respects_kill_switch(tmp_path, monkeypatch)
     assert is_error and "suspended" in text
     verdicts = [r["verdict"] for r in reversed(store.audit_rows(session_id=s.id))]
     assert verdicts.count("EXECUTED") == 1 and verdicts[-1] == "BLOCK"
+    assert any(r["tool"] == "check_approval" and "CHECK" in r["rules"] for r in store.audit_rows(session_id=s.id))
     assert store.verify()["ok"]
 
 
@@ -149,3 +150,17 @@ def test_slide5_story_new_payee_is_held_approved_and_receipt_masked(tmp_path, mo
     assert "masked personal data" in out["send_email"]                 # the receipt left the bank masked
     assert "012-888-765432" not in str(rows) and "012-345-678901" not in str(rows)
     assert store.verify()["ok"]
+
+
+def test_storage_failure_returns_clean_error(tmp_path, monkeypatch):
+    """Proxy _call_tool turns a corrupted session/storage error into a clean tool result."""
+    import sentinelhk.proxy as proxy
+    monkeypatch.setenv("SENTINEL_DB", str(tmp_path / "e2e.db"))
+    from sentinelhk import store
+    s = __import__("sentinelhk.session", fromlist=["Session"]).Session(agent="wealth-agent")
+    store.save_session(s)
+    monkeypatch.setenv("SENTINEL_SESSION", s.id)
+    con = __import__("sqlite3").connect(str(tmp_path / "e2e.db"))
+    con.execute("UPDATE sessions SET data='{bad json' WHERE id=?", (s.id,)); con.commit(); con.close()
+    res = anyio.run(proxy.call_tool, None, T.CallToolRequestParams(name="check_balance", arguments={}))
+    assert res.is_error and "storage/runtime error" in res.content[0].text

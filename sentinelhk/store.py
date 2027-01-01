@@ -8,9 +8,10 @@ sessions  session state (trusted client request, untrusted content, history, tok
 agents    the agent registry with live status (kill switch)
 settings  bank-wide switches, such as shadow mode (flag only) vs enforce
 
-Only masked arguments are written to the audit log (PDPO DPP4: the log must not become a
-second copy of client personal data). The token vault and held-call arguments stay in
-separate tables so they can be purged on a retention schedule.
+Only masked arguments, reasons and evidence are written to the audit log (PDPO DPP4: the
+log must not become a second copy of client personal data). The token vault, session request
+and held-call arguments stay in server-side tables, but this prototype has no encryption-at-rest
+or retention/purge schedule yet; production needs both.
 """
 from __future__ import annotations
 
@@ -202,12 +203,21 @@ def verify() -> dict:
             return {"ok": False, "rows": len(rows), "first_bad_id": r["id"], "problem": "gap in row numbers"}
         prev = r["hash"]
     a = read_anchor()
+    if rows and a is None:
+        return {"ok": False, "rows": len(rows), "first_bad_id": rows[0]["id"],
+                "problem": "audit anchor is missing; the chain cannot be verified without its saved head"}
     if a:
-        at = next((r for r in rows if r["id"] == a["id"]), None)
-        if at is None:
-            return {"ok": False, "rows": len(rows), "first_bad_id": (rows[-1]["id"] + 1) if rows else 1,
+        if not rows:
+            return {"ok": False, "rows": 0, "first_bad_id": 1,
                     "problem": f"rows deleted from the end: the log should reach row {a['id']}"}
-        if at["hash"] != a["hash"]:
+        last = rows[-1]
+        if last["id"] < a["id"]:
+            return {"ok": False, "rows": len(rows), "first_bad_id": last["id"] + 1,
+                    "problem": f"rows deleted from the end: the log should reach row {a['id']}"}
+        if last["id"] > a["id"]:
+            return {"ok": False, "rows": len(rows), "first_bad_id": a["id"] + 1,
+                    "problem": f"rows exist after the saved head (row {a['id']}); the anchor was not updated"}
+        if last["hash"] != a["hash"]:
             return {"ok": False, "rows": len(rows), "first_bad_id": a["id"],
                     "problem": "the chain was rebuilt: row hashes no longer match the saved head"}
     return {"ok": True, "rows": len(rows), "first_bad_id": None, "problem": None, "head": prev}

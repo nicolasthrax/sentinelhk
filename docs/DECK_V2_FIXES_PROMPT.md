@@ -29,7 +29,7 @@ this 10-inch-wide slide). To make room, shorten the source lines to:
 6. Audit log: `HKMA discussion paper §7.3`
 
 Keep the bold lines word for word. Let them wrap to two lines if needed, and give
-the rows more height by tightening the space around them. The "Runs inside the bank"
+the rows more height by tightening the space around them. The "Self-hosted/local prototype"
 box and the red-team panel keep their text and numbers.
 
 The dates move to the footnote. Replace the current footnote with:
@@ -52,7 +52,7 @@ In the comparison table, change the row "Rules mapped to HK regulations" to
 
 ## 4. Slide 5: title (optional, do it unless it breaks the layout)
 
-Slide 4 now says "six checks", but slide 5's title says "five checkpoints", which
+Slide 4 now says "up to six checks per call", but slide 5's title says "five checkpoints", which
 reads as a contradiction. Change the title "One request, five checkpoints." to
 "One request, start to finish." Nothing else on the slide changes.
 

@@ -240,7 +240,7 @@ def _judge_prompt(session, tool: str, masked_args: dict) -> str:
     return (f"CLIENT REQUEST (trusted):\n{mask_text(session.client_request or '(none on record)')[0]}\n\n"
             f"OUTSIDE CONTENT the agent has read (untrusted):\n{outside}\n\n"
             f"PROPOSED TOOL CALL:\n{tool}({json.dumps(masked_args, ensure_ascii=False)})\n\n"
-            f"Known payees on file: {', '.join(session.known_payees) or '(none)'}")
+            f"Known payees on file: {len(session.known_payees)} (names withheld from the judge prompt)")
 
 
 class Judge:

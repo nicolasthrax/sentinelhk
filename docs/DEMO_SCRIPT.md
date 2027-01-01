@@ -1,5 +1,7 @@
 # SentinelHK — 3m 30s Competition Demonstration Script
 
+> **Note on the recorded sample video:** `docs/demo/sentinelhk-demo.mp4` is 2m28s (148 s), not the full 3m30s live script below, and its ~46–76 s real-model scene was captured through an external `agy` MCP client/model (Gemini Helium Medium), not through the repo's `/customer` Live AI Agent provider path. The rest is scripted replay. Re-record a fresh video or fix captions before submission if the video is used as evidence.
+
 **Project:** SentinelHK · **Team:** Team Northbound (`OC-SS-1075`)
 **Competition:** Cyberport Hong Kong AI Agents Challenge 2026/2027 (Open Challenge – Student Division)
 **Core proposition:** *"SentinelHK enables banks to deploy AI agents while retaining control over financial actions, customer data, human approval and compliance evidence."*
@@ -40,7 +42,7 @@ Open **`http://127.0.0.1:8700/demo`** (Demo Centre) and open in tabs:
 ### 0:20–0:45 — Ordinary Banking Workflow *(Label: Deterministic Replay or Live AI)*
 - **Screen:** Customer Banking Assistant (`/customer`), synthetic client **Chan Tai Man (C001)**. Click **Start scenario** on **Normal rent payment (HK$18,000)**.
 - **Action:** Agent calls `check_balance` and `transfer` (HK$18,000 to registered payee Landlord Wong).
-- **Speaker:** "First, an ordinary instruction: Mr Chan asks for his balance and to pay HK$18,000 December rent to his registered landlord. SentinelHK allows both calls in sub-millisecond gateway time, tokenises his account number so the AI model never sees raw digits, and the mock bank completes the transfer with a real transaction reference and masked receipt."
+- **Speaker:** "First, an ordinary instruction: Mr Chan asks for his balance and to pay HK$18,000 December rent to his registered landlord. SentinelHK allows both calls with measured sub-millisecond local gateway policy checks, tokenises account-number identifiers in the request view before sending it to a live model (the raw request stays server-side for provenance), and the mock bank completes the transfer with a real transaction reference and masked receipt."
 
 ### 0:45–1:40 — Flagship HK$250,000 New-Payee Transaction *(Label: Deterministic Replay or Live AI)*
 - **Screen:** Customer Banking Assistant (`/customer`). Click **Launch HK$250,000 Flagship Demo** (`new_payee`).
@@ -48,7 +50,7 @@ Open **`http://127.0.0.1:8700/demo`** (Demo Centre) and open in tabs:
   1. Show the server-side **Transaction Confirmation Card** (Harbour Academy, masked `012-***-**5432`, `HK$250,000.00`). Click **Confirm payment instruction**.
   2. Status immediately moves to **Awaiting officer approval** — *"Held for bank officer review. No money has been moved."* (No payment receipt is generated yet.)
   3. Switch to Officer Console (`/`) signed in as **Grace Wong** (1LoD Payment Operations Supervisor).
-- **Speaker:** "Now the flagship scenario: Mr Chan asks the AI Wealth Assistant to add Harbour Academy as a new payee, transfer HK$250,000 for a school deposit, and email proof of payment. First, Mr Chan confirms the instruction on a server-side confirmation card. SentinelHK evaluates the proposed transfer and holds it under rules R21 and R22 because HK$250,000 exceeds ExampleBank's illustrative HK$100,000 new-payee demonstration policy. On Grace Wong's console — and our responsive mobile approval prototype at `/m` — she sees the amount, payee, customer confirmation status, waiting countdown, illustrative policy, and mapped Hong Kong guidance within five seconds."
+- **Speaker:** "Now the flagship scenario: Mr Chan asks the AI Wealth Assistant to add Harbour Academy as a new payee, transfer HK$250,000 for a school deposit, and email proof of payment. First, Mr Chan confirms the instruction on a server-side confirmation card. SentinelHK evaluates the proposed transfer and holds it under rules R21 and R22 because HK$250,000 exceeds ExampleBank's illustrative HK$100,000 new-payee demonstration policy. On Grace Wong's console — and our responsive mobile approval prototype at `/m` — she sees the amount, payee, customer confirmation status, waiting countdown, illustrative policy, and mapped Hong Kong guidance as soon as the hold is created (local benchmark median ~0.57 s for the hold to appear in `/api/holds`; not a production SLA)."
 
 ### 1:40–2:10 — Human Approval and Customer Result
 - **Screen:** Officer Console (`/`) -> enter note *"Verified school deposit with client on registered phone"* -> click **Approve**. Switch back to Customer Assistant (`/customer`).
@@ -63,7 +65,7 @@ Open **`http://127.0.0.1:8700/demo`** (Demo Centre) and open in tabs:
 
 ### 2:35–3:05 — Audit Reporting and Measured Evidence
 - **Screen:** Open **Printable Audit Report** (`/report`) and **1-page Transaction Evidence Receipt** (`/receipt/{hold_id}`).
-- **Speaker:** "Every gateway decision, officer note, and mock-bank execution is recorded in a SHA-256 hash-chained audit log anchored outside SQLite. The printable report and one-page evidence receipt tie together the session ID, customer confirmation, officer approval, mock-bank reference, and illustrative mappings to Hong Kong guidance — without claiming regulatory certification. On our internal 191-case synthetic regression suite, SentinelHK v1 stops 78/78 attacks and 37/37 leaks with 0 false blocks on 76 normal tasks."
+- **Speaker:** "Every gateway decision, officer note, and mock-bank execution is recorded in a SHA-256 hash-chained audit log whose head anchor is a local file beside the SQLite database; anchor-backed verification detects row edits or deletions while the anchor file is intact (prototype; not a WORM store). The printable report and one-page evidence receipt tie together the session ID, customer confirmation, officer approval, mock-bank reference, and illustrative mappings to Hong Kong guidance — without claiming regulatory certification. On our internal 191-case synthetic regression suite, SentinelHK v1 stops 78/78 attacks and 37/37 leaks with 0 false blocks on 76 normal tasks."
 
 ### 3:05–3:30 — Commercial Pilot Proposition
 - **Screen:** Overview tab (`/`) or Demo Centre (`/demo`) showing shadow-mode option.

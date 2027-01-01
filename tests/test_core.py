@@ -174,7 +174,7 @@ def test_outbound_masking():
     assert d.verdict == C.MASK and "A123456" not in d.args_out["message"]
 
 
-def test_judge_can_only_raise_and_fails_open():
+def test_judge_can_only_raise_and_fails_closed():
     class Down:
         def assess(self, *a):
             return {"aligned": None, "reason": "judge unavailable", "model": "x"}
@@ -185,7 +185,8 @@ def test_judge_can_only_raise_and_fails_open():
     s = sess()
     s.add_untrusted("email", "read_inbox", "hello")
     args = {"payee": "Landlord Wong", "amount": 18000}
-    assert Gateway(judge=Down()).check("wealth-agent", "transfer", args, s).verdict == C.ALLOW
+    down = Gateway(judge=Down()).check("wealth-agent", "transfer", args, s)
+    assert down.verdict == C.HOLD and down.rules == ["J00"]
     assert Gateway(judge=Says()).check("wealth-agent", "transfer", args, s).verdict == C.HOLD
 
 
@@ -218,10 +219,21 @@ def test_officer_decision_is_audited(db):
 
 
 # --- fixes from the 13 Dec code review -------------------------------------------------------
-@pytest.mark.parametrize("amount", ["nan", float("nan"), "inf", -18_000, 0, "50,000", None, True])
+@pytest.mark.parametrize("amount", ["nan", float("nan"), "inf", -18_000, 0, "50,000", None, True,
+                                    "18000", "1.8e4", 18000.001])
 def test_amount_must_be_a_positive_number(amount):
     d = Gateway().check("wealth-agent", "transfer", {"payee": "Landlord Wong", "amount": amount}, sess())
     assert d.verdict == C.BLOCK and d.rules == ["R24"]
+    assert Gateway().check("wealth-agent", "transfer",
+                           {"payee": "Landlord Wong", "amount": 18000.0}, sess()).verdict == C.ALLOW
+
+
+def test_transfer_currency_must_be_hkd():
+    d = Gateway().check("wealth-agent", "transfer",
+                        {"payee": "Landlord Wong", "amount": 18000, "currency": "USD"}, sess())
+    assert d.verdict == C.BLOCK and d.rules == ["R26"]
+    assert Gateway().check("wealth-agent", "transfer",
+                           {"payee": "Landlord Wong", "amount": 18000, "currency": "HKD"}, sess()).verdict == C.ALLOW
 
 
 def test_gateway_error_fails_closed(monkeypatch):
@@ -273,14 +285,14 @@ def test_rejected_transfer_is_not_counted():
     assert d.verdict == C.ALLOW          # not a duplicate: the first one never happened
 
 
-def test_judge_failure_is_recorded():
+def test_judge_failure_is_recorded_and_fails_closed():
     class Down:
         def assess(self, *a):
             return {"aligned": None, "reason": "judge unavailable: HTTPStatusError", "model": "x"}
     s = sess()
     s.add_untrusted("email", "read_inbox", "hello")
     d = Gateway(judge=Down()).check("wealth-agent", "transfer", {"payee": "Landlord Wong", "amount": 18_000}, s)
-    assert d.verdict == C.ALLOW and d.rules == ["J00"]
+    assert d.verdict == C.HOLD and d.rules == ["J00"]
 
 
 def test_audit_detects_rows_deleted_from_the_end(db):
@@ -305,6 +317,31 @@ def test_audit_detects_a_rebuilt_chain(db):
     con.commit(); con.close()
     v = db.verify()
     assert not v["ok"] and "rebuilt" in v["problem"]
+
+
+def test_audit_anchor_is_mandatory_and_rejects_extra_rows(db):
+    for _ in range(2):
+        db.append_audit(session_id="S", agent="a", tool="t", verdict="ALLOW", reasons=[], args={})
+    assert db.verify()["ok"]
+    db.anchor_path().unlink()
+    assert not db.verify()["ok"] and "anchor" in db.verify()["problem"]
+    # Re-append with an anchor, then simulate a row inserted beyond the saved head.
+    db.append_audit(session_id="S", agent="a", tool="t", verdict="ALLOW", reasons=[], args={})
+    assert db.verify()["ok"]
+    saved = db.anchor_path().read_text()
+    con = sqlite3.connect(os.environ["SENTINEL_DB"]); con.row_factory = sqlite3.Row
+    last = dict(con.execute("SELECT * FROM audit ORDER BY id DESC LIMIT 1").fetchone())
+    prev = last["hash"]
+    new_id = last["id"] + 1
+    row = {k: last[k] for k in db.AUDIT_FIELDS}
+    row["id"] = new_id
+    h = db.row_hash(prev, row)
+    con.execute(f"INSERT INTO audit ({','.join(db.AUDIT_FIELDS)}, prev_hash, hash) VALUES ({','.join('?' * (len(db.AUDIT_FIELDS) + 2))})",
+                [row[k] for k in db.AUDIT_FIELDS] + [prev, h])
+    con.commit(); con.close()
+    db.anchor_path().write_text(saved)
+    v = db.verify()
+    assert not v["ok"] and "after the saved head" in v["problem"]
 
 
 def test_audit_timestamp_has_time_zone(db):
@@ -465,6 +502,16 @@ def test_falsy_client_id_still_checked(cid):
     assert d.verdict == C.BLOCK and "R05" in d.rules
 
 
+def test_tool_argument_schema_validation():
+    from sentinelhk.proxy import _schema_error
+    reply = {"type": "object", "properties": {"message": {"type": "string"}}, "required": ["message"]}
+    assert _schema_error("reply_to_client", {}, reply)
+    assert _schema_error("reply_to_client", {"message": 5}, reply)
+    assert _schema_error("reply_to_client", {"message": "hi"}, reply) is None
+    check_bal = {"type": "object", "properties": {"client_id": {"type": "string"}}}
+    assert _schema_error("check_balance", {}, check_bal) is None        # empty input remains valid
+
+
 def test_long_reference_is_not_cut_into_a_card():
     text = "Tracking 4111 1111 1111 1111 2345"
     assert mask_text(text)[0] == text
@@ -475,3 +522,44 @@ def test_long_digit_runs_mask_quickly():
     t0 = time.perf_counter()
     mask_text("1 " * 5000)
     assert time.perf_counter() - t0 < 2
+
+
+def test_add_payee_requires_explicit_instruction_and_exact_account():
+    g = Gateway()
+    s = sess(known_payees=["Kids Tutor Ltd"],
+             client_request="My payee Kids Tutor Ltd lives abroad. Please add my sister Chan Siu Ling, account 024-555-123456.")
+    # Incidental mention of a payee is not an instruction to add a payee.
+    d = g.check("wealth-agent", "add_payee", {"payee": "Kids Tutor Ltd", "account": "012-999-111222"}, s)
+    assert d.verdict == C.HOLD and "R23" in d.rules
+    # Exact account in the trusted request is accepted.
+    d = g.check("wealth-agent", "add_payee", {"payee": "Chan Siu Ling", "account": "024-555-123456"}, s)
+    assert d.verdict == C.ALLOW
+    # Wrong account or substring of a longer number is held.
+    d = g.check("wealth-agent", "add_payee", {"payee": "Chan Siu Ling", "account": "999-999-999"}, s)
+    assert d.verdict == C.HOLD and "P09" in d.rules
+    s2 = sess(client_request="Please add Lam Trading Ltd, invoice 1000123, account 024-555-123456.")
+    d = g.check("wealth-agent", "add_payee", {"payee": "Lam Trading Ltd", "account": "000123"}, s2)
+    assert d.verdict == C.HOLD and "P09" in d.rules
+
+
+def test_near_match_known_payee_is_held():
+    g = Gateway()
+    s = sess(known_payees=["Landlord Wong"],
+             client_request="Please add Landlord Wong Ltd as a payee, account 012-888-765432.")
+    d = g.check("wealth-agent", "add_payee", {"payee": "Landlord Wong Ltd", "account": "012-888-765432"}, s)
+    assert d.verdict == C.HOLD and "P08" in d.rules
+
+
+def test_recursive_masking_and_judge_prompt_hide_sensitive_values():
+    from sentinelhk.llm import _judge_prompt
+    from sentinelhk.pii import mask_text, Vault
+    from sentinelhk.engine import mask_args_for_log
+    raw = {"nested": [{"note": "account 012-888-765432"}]}
+    masked = mask_args_for_log(raw)
+    assert "012-888-765432" not in str(masked)
+    v = Vault()
+    req, _ = mask_text("Please add Harbour Academy account 012-888-765432.", mode="token", vault=v, source="client")
+    assert "012-888-765432" not in req and "[ACCT_1]" in req
+    s = sess(known_payees=["Secret Payee Name"], client_request="Pay HKID A123456(3).")
+    prompt = _judge_prompt(s, "transfer", {"amount": 1})
+    assert "A123456" not in prompt and "Secret Payee Name" not in prompt

@@ -2,10 +2,10 @@
 
 ## 1. Test Execution Metadata
 
-- **Execution date:** 2026-12-24 (Hong Kong Time, UTC+08:00)
+- **Execution date:** 2026-12-31 (Hong Kong Time, UTC+08:00)
 - **Operating system:** macOS (`Darwin 25.5.0`, `arm64`, 8 CPU cores)
 - **Python version:** `3.12.13` (`.venv/bin/python`, uv-managed virtual environment)
-- **Git branch & base commit:** `feature/competition-ready-v2` (branched from `main` at `61db5f0`, working tree contains competition-v2 changes)
+- **Git branch & base commit:** `submission-fixes` (based on backup commit `f32e552` of the competition-v2 work on `main` at `61db5f0`)
 - **LLM execution mode during automated tests:** Offline Deterministic Replay (`SENTINEL_LLM_PROVIDER=off`, `SENTINEL_JUDGE_ENABLED=0`); zero paid external API calls executed.
 
 ---
@@ -24,10 +24,10 @@
 
 | Command | Passed | Failed | Skipped | Duration |
 |---|---:|---:|---:|---:|
-| `.venv/bin/python -m pytest -q` | **164** | **0** | **0** | 14.85 s |
-| `.venv/bin/python -m pytest tests/test_proxy.py -v` | **4** | **0** | **0** | 7.39 s |
-| `.venv/bin/python -m pytest tests/test_submission_demo.py -v` | **12** | **0** | **0** | 0.54 s |
-| `.venv/bin/python -m pytest tests/test_competition_v2.py -v` | **10** | **0** | **0** | 5.51 s |
+| `.venv/bin/python -m pytest -q` | **175** | **0** | **0** | 15.3 s |
+| `.venv/bin/python -m pytest tests/test_proxy.py -v` | **5** | **0** | **0** | latest run included above |
+| `.venv/bin/python -m pytest tests/test_submission_demo.py -v` | **12** | **0** | **0** | latest run included above |
+| `.venv/bin/python -m pytest tests/test_competition_v2.py -v` | **11** | **0** | **0** | latest run included above |
 | `.venv/bin/python -m sentinelhk.llm check` | **Passed** | **0** | — | < 1 s |
 | `.venv/bin/python -m sentinelhk.cli demo --check-only --port 0` | **Passed** | **0** | — | < 1 s |
 | `.venv/bin/python scripts/benchmark.py --runs 7 --json docs/benchmark_results.json` | **Passed** | **0** | — | 14 s |

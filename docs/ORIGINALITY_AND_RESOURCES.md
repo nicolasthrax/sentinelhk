@@ -10,9 +10,9 @@
   - `[TODO: Name 2 — Role / modules authored]`
   - `[TODO: Add additional members if applicable]`
 - **Core Original Design & Code by Team Northbound:**
-  - SentinelHK 6-layer deterministic MCP safety gateway architecture (`sentinelhk/engine.py`, `sentinelhk/proxy.py`, `sentinelhk/normalize.py`, `sentinelhk/pii.py`, `sentinelhk/injection.py`)
-  - Source-tracking provenance checks (`P01–P07`) separating trusted client requests from untrusted external content
-  - Tamper-evident SHA-256 hash-chained SQLite audit store with external head anchor (`sentinelhk/store.py`)
+  - SentinelHK layered (up to six layers, applicable by tool/risk) deterministic MCP safety gateway architecture (`sentinelhk/engine.py`, `sentinelhk/proxy.py`, `sentinelhk/normalize.py`, `sentinelhk/pii.py`, `sentinelhk/injection.py`)
+  - Source-tracking provenance checks (`P01–P09`) separating trusted client requests from untrusted external content
+  - Tamper-evident SHA-256 hash-chained SQLite audit store with local head anchor (`sentinelhk/store.py`; prototype local file, not WORM)
   - Customer-facing ExampleBank AI Wealth Assistant UI, server-side confirmation card, officer approval console, mobile approval prototype, Demo Centre, and printable audit reports (`sentinelhk/dashboard/`, `sentinelhk/report.py`)
   - Synthetic Hong Kong banking scenarios and internal 191-case regression suite (`bank/`, `agent/`, `tests/`)
   - Illustrative rule-to-guidance mapping for HKMA/PCPD/PDPO references (`sentinelhk/regmap.py`)

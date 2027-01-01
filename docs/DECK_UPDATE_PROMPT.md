@@ -24,7 +24,7 @@ Slides 1 and 9 need no change unless noted below.
 
 - Say the controls **map to** HKMA, PCPD and PDPO guidance. Never say "compliant", "complies with" or "regulator-approved". The HKMA discussion paper (Nov 2026) sets out preliminary views for comment until 1 Feb 2027 and creates no new obligations: present it as direction of travel, not as a rule.
 - The audit log is **hash-chained (SHA-256)**, not "signed". Do not use the word "signed".
-- **No Hong Kong hosting claim.** The prototype runs on a laptop with SQLite. It needs no cloud service, so "self-hosted" or "runs inside the bank" is fair; "hosted in a Hong Kong region" or "stored in Hong Kong" is not.
+- **No Hong Kong hosting or deployment claim.** The prototype runs on a laptop with SQLite. It needs no cloud service and is designed to run inside a bank, so describe it as a **self-hosted/local prototype; designed to run inside the bank; no cloud service needed**. Never claim it is deployed inside a bank, "hosted in a Hong Kong region" or "stored in Hong Kong".
 - Test figures are **v1 on 191 synthetic cases written by the team**. Always label them that way. Never present them as independent.
 - The phone approval view and the risk overview exist as a local prototype (`/m` and the Overview tab, no login). Do not imply a mobile app, push alerts or production use.
 - All data is synthetic. Any dashboard numbers shown must come from the prototype or be labelled as sample data.
@@ -40,19 +40,21 @@ Slides 1 and 9 need no change unless noted below.
 - Everything else stays (the persona is already marked "Illustrative persona").
 
 ### Slide 4 – "One gateway between every agent and the bank."
-- Box header, now "SENTINELHK GATEWAY · EVERY CALL, FIVE CHECKS". Change to **"SENTINELHK GATEWAY · EVERY CALL, SIX CHECKS"** and use six rows (shrink row height evenly; keep the box size):
+- Slide title: change to **"One gateway in front of the agent's bank tools"** and keep the body scoped to this demo wiring (prototype; the mock-bank server is independently runnable).
+- Box header, now "SENTINELHK GATEWAY · EVERY CALL, FIVE CHECKS". Change to **"SENTINELHK GATEWAY · UP TO SIX CHECKS PER CALL"** and use six rows (shrink row height evenly; keep the box size):
   1. **Agent identity register** – Know Your Agent: who it is and what it may do
   2. **Source tracking** – Did the client ask for this, or an email the agent read?
   3. **Policy engine** – Limits, session checks and rules mapped to HKMA and PCPD guidance
-  4. **Personal-data masking** – HKID and account numbers hidden from the model
+  4. **Personal-data masking** – HKID, account and card identifiers masked in outbound/log payloads and tokenised in the live-model request view
   5. **Human approval** – Risky actions wait for an officer, at a desk or on a phone
-  6. **Audit log** – Tamper-evident, hash-chained record of every decision
+  6. **Audit log** – Tamper-evident, hash-chained record of gateway decisions
 - "Works with any model or vendor" → **"Works with any model; agents connect over MCP"**.
 - Tech stack line → **"Tech stack: Python gateway that sits as an MCP proxy between agents and bank tools · policies written as code · HKID check-digit and card-number (Luhn) checks for data masking · SHA-256 hash-chained audit log"**.
 
 ### Slide 5 – "One request, five checkpoints."
+- Change the title to **"One request, start to finish."** (removes the five-vs-six-checks contradiction).
 - ASK A HUMAN box, now "Officer approves or rejects on mobile" → **"Officer approves or rejects, at a desk or on a phone"**.
-- LOG box, now "Signed record of all five steps, kept in Hong Kong" → **"Hash-chained record of every step; any edit is detected"**.
+- LOG box, now "Signed record of all five steps, kept in Hong Kong" → **"Hash-chained record of gateway decisions; row edits/deletions detected while the local head anchor is intact"**.
 
 ### Slide 6 – "See every agent action. Approve risky ones from your phone."
 The overview and phone view now exist, so replace the mock-up with **real screenshots of the prototype**:
@@ -60,18 +62,19 @@ The overview and phone view now exist, so replace the mock-up with **real screen
 2. In a second terminal: `python -m agent.run --all --auto-decide reject` to fill the log.
 3. Screenshot the **Overview** tab at http://127.0.0.1:8700 (1440 px wide or more) for the left panel.
 4. Start `SENTINEL_HOLD_TIMEOUT=300 python -m agent.run --scenario poisoned_email` (it waits for a decision), open http://127.0.0.1:8700/m in a 390×844 viewport, screenshot the held action, then reject it so the agent finishes.
-5. Keep the section labels "WEB · LIVE RISK DASHBOARD" and "MOBILE · APPROVAL", and add a small caption under both: **"Prototype screenshots · synthetic data"**. Remove the "SAMPLE DATA" badge only if every number shown comes from the screenshot.
+5. Change the section labels to **"WEB · LOCAL PROTOTYPE DASHBOARD"** and **"MOBILE · APPROVAL PROTOTYPE"**, and add a small caption under both: **"Prototype screenshots · synthetic data"**. Remove the "SAMPLE DATA" badge only if every number shown comes from the screenshot.
 6. Afterwards run `python -m sentinelhk.cli reset` so the demo database is clean.
 
 If screenshots cannot be made, keep the mock-up and change its badge to **"DESIGN MOCK-UP · SAMPLE DATA"**.
 
 ### Slide 7 – "Built for Hong Kong's rules, not generic prompts."
+- Change the title to **"Built for Hong Kong's guidance, not generic prompts."**
 - Middle card, now "Policies from the regulations / PCPD and HKMA guidance turned into checkable rules." → **"Rules mapped to the guidance / Each rule shows the HKMA, PCPD or PDPO guidance it maps to."**
 - Bottom card, now "One-click audit reports / Regulator-ready evidence, built straight from the log." → **"One-click audit report / Chain check, every officer decision and the guidance behind each rule, straight from the log."**
 - Table:
   - Add a row after "Agent identity register": **"Source tracking (who asked for this?)" · Generic: No · SentinelHK: Yes**.
   - "Regulator-ready audit report" → **"Audit report built from the log"** (Generic: No · SentinelHK: Yes).
-  - "Data kept in Hong Kong" (Varies / Yes) → **"Runs inside the bank, no cloud service needed" · Generic: Varies · SentinelHK: Yes**.
+  - "Data kept in Hong Kong" (Varies / Yes) → **"Self-hosted/local prototype; designed to run inside the bank; no cloud service needed" · Generic: Varies · SentinelHK: Yes**.
   - Keep the other rows and the footnote.
 
 ### Slide 8 – "Every control maps to a Hong Kong rule."
@@ -84,7 +87,7 @@ If screenshots cannot be made, keep the mock-up and change its badge to **"DESIG
   5. **Human approval** → HKMA agentic AI discussion paper §7.2 · **Human oversight and effective intervention**
   6. **Audit log** → HKMA agentic AI discussion paper §7.3 · **Traceability of every action**
 - Footnote → **"HKMA discussion paper, Nov 2026: preliminary views for comment until 1 Feb 2027; it creates no new obligations. The mapping is the team's own and makes no compliance claim."**
-- Dark box, now "Data kept in Hong Kong / Hosted in a Hong Kong region. Logs and keys stay local." → **"Runs inside the bank / Gateway, audit log and token vault need no cloud service. The optional model judge only sees masked data."**
+- Dark box, now "Data kept in Hong Kong / Hosted in a Hong Kong region. Logs and keys stay local." → **"Self-hosted/local prototype / Designed to run inside the bank; gateway, audit log and token vault need no cloud service. The optional model judge sees masked request/arguments and no known-payee names."**
 - Red-team box: replace the three figures with v1 results from `docs/REDTEAM_REPORT.md`:
   - **Prompt-injection attacks stopped: 78 of 78**
   - **Personal-data leak attempts stopped: 37 of 37**
@@ -101,5 +104,5 @@ If screenshots cannot be made, keep the mock-up and change its badge to **"DESIG
 ## Done when
 
 - `SentinelHK pitch deck v2.pptx` opens, has 10 slides, and only slides 2, 3, 4, 5, 6, 7, 8 and 10 differ from the original.
-- No slide contains "compliant", "signed", "stored in Hong Kong", "hosted in a Hong Kong region" or the v0 figures (19 of 22, 14 of 18, 0 of 38).
+- No slide contains "compliant", "signed", "stored in Hong Kong", "hosted in a Hong Kong region", a claim to be deployed inside a bank, or the v0 figures (19 of 22, 14 of 18, 0 of 38).
 - Every figure on slides 6 and 8 comes from the prototype or `docs/REDTEAM_REPORT.md`, and is labelled as synthetic and team-written.

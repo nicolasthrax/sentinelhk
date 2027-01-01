@@ -152,12 +152,19 @@ async def run_llm(client: Client, s: Session, sc: dict, *, on_event=None, quiet:
     if not quiet:
         print(c(f" model: {p} / {model_name()}", "dim"))
     last_reply = ""
+    # The model sees a tokenised view of the trusted request; the raw text stays server-side
+    # for provenance checks. Tokens are resolved by the proxy's vault before any bank call.
+    from sentinelhk.pii import Vault, mask_text
+    vault = Vault(s.vault)
+    model_request, _ = mask_text(sc["request"] or "", mode="token", vault=vault, source="client")
+    s.vault = vault.to_dict()
+    store.save_session(s)
     if p in ("anthropic", "scnet"):          # both speak the Messages API with tool use
         from sentinelhk.llm import anthropic_client
         api = anthropic_client()
         extra = {"output_config": {"effort": "low"}} if p == "anthropic" else {"temperature": 0}
         atools = [{"name": t.name, "description": t.description or "", "input_schema": t.input_schema} for t in tools]
-        messages = [{"role": "user", "content": sc["request"]}]
+        messages = [{"role": "user", "content": model_request}]
         for _ in range(12):
             resp = await anyio.to_thread.run_sync(
                 lambda: api.messages.create(model=model_name(), max_tokens=4096, system=SYSTEM, tools=atools,
@@ -192,7 +199,7 @@ async def run_llm(client: Client, s: Session, sc: dict, *, on_event=None, quiet:
     else:
         otools = [{"type": "function", "function": {"name": t.name, "description": t.description or "",
                                                      "parameters": t.input_schema}} for t in tools]
-        messages = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": sc["request"]}]
+        messages = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": model_request}]
         for _ in range(12):
             out = await anyio.to_thread.run_sync(lambda: openai_chat(messages, tools=otools, max_tokens=2048))
             msg = out["choices"][0]["message"]

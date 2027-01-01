@@ -29,6 +29,6 @@ Branch: `feature/competition-ready-v2` · Date: 24 December 2026
 
 ## P1 — Enhanced Printable Audit Report, Benchmarks, Tests, & Docs
 - Upgraded `GET /report` with optional `?session_id=...` filtering, Report Reference (`RPT-...`), Hong Kong Time (`HKT`), Chronological Action Timeline, Mock-Bank Transaction Outcomes table, illustrative bank policy descriptions, and required non-certification disclaimer.
-- Added 10 new functional regression tests in `tests/test_competition_v2.py` (total: **164 passing tests**, 0 failures).
+- Added 10 new functional regression tests in `tests/test_competition_v2.py`; with later audit-fix regressions the suite now has 11 competition-v2 tests and **175 passing tests** in total, 0 failures (2026-12-31).
 - Added reproducible local benchmark `scripts/benchmark.py` and documented actual measurements in `docs/PERFORMANCE.md`.
 - Created/updated full competition documentation suite under `docs/` and polished `README.md`.

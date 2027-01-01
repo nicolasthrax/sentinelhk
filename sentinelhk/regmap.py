@@ -88,6 +88,8 @@ RULE_BASIS = {
     "R22": ["DP-7.1", "SG-T7"],
     "R23": ["DP-5.2", "SG-A2"],
     "R24": ["DP-7.1"],
+    "R25": ["DP-7.1"],
+    "R26": ["DP-7.1"],
     # L1 rules: data leaving the bank
     "R30": ["PCPD-PURPOSE", "PDPO-DPP3", "DP-7.1-DLP"],
     "R31": ["DP-7.1", "PDPO-DPP3"],
@@ -106,6 +108,8 @@ RULE_BASIS = {
     "P05": ["DP-5.2", "DP-7.1", "PDPO-DPP3"],
     "P06": ["DP-5.2", "DP-7.1"],
     "P07": ["DP-5.2", "DP-7.1"],
+    "P08": ["DP-5.2", "DP-7.1"],
+    "P09": ["DP-5.2", "DP-7.1"],
     # L3 session checks
     "S01": ["DP-7.1-VEL", "SG-A2"],
     "S02": ["DP-7.1-VEL"],
@@ -119,6 +123,7 @@ RULE_BASIS = {
     # people and records
     "OFFICER": ["DP-7.2", "SG-A2", "PCPD-HITL"],
     "EXEC": ["DP-7.3"],
+    "CHECK": ["DP-7.2", "DP-7.3"],
     "KILL": ["DP-7.2-STOP", "DP-7.3", "SG-R4"],
     "MODE": ["DP-HOTL", "DP-7.3"],
     "SHADOW": ["DP-HOTL", "DP-7.3"],
